@@ -1,0 +1,77 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build",
+            "type": "shell",
+            "command": "g++",
+            "args": [
+                "-std=c++17",
+                "-g",
+                "-I.",
+                "-Isrc",
+                "-pthread",
+                "main.cpp",
+                "FastTextWrapper.cpp",
+                "-L.",
+                "-lfasttext",
+                "-o",
+                "app"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            },
+            "problemMatcher": [
+                "$gcc"
+            ]
+        },
+        {
+            "label": "clean",
+            "type": "shell",
+            "command": "rm",
+            "args": [
+                "-f",
+                "app",
+                "*.o"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "type": "cppbuild",
+            "label": "C/C++: g++ сборка активного файла",
+            "command": "/usr/bin/g++",
+            "args": [
+                "-fdiagnostics-color=always",
+                "-std=c++17",
+                "-g",
+                "-I${workspaceFolder}",
+                "-I${workspaceFolder}/src",
+                "-pthread",
+                "${workspaceFolder}/main.cpp",
+                "${workspaceFolder}/FastTextWrapper.cpp",
+                "-L${workspaceFolder}",
+                "-lfasttext",
+                "-o",
+                "${workspaceFolder}/app"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "detail": "main.cpp + FastTextWrapper.cpp + libfasttext.a -> app"
+        }
+    ]
+}
