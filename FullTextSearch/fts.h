@@ -1,0 +1,73 @@
+#pragma once
+
+#include <iostream>
+#include <iomanip>
+#include <numeric>
+#include <string>
+#include <vector>
+#include <cmath>
+#include <set>
+#include <algorithm>
+#include <stack>
+#include <queue>
+#include <map>
+#include <climits>
+#include <functional>
+#include <deque>
+#include <bitset>
+#include <unordered_set>
+#include <cstdlib>
+#include <sstream>
+#include <unordered_map>
+#include <fstream>
+
+using namespace std;
+
+typedef int ll;
+typedef unsigned int ull;
+typedef float ld;
+typedef string str;
+typedef pair<int, int> pll;
+typedef pair<float, float> pld;
+
+#define all(x) x.begin(), x.end()
+#define allr(x) x.rbegin(), x.rend()
+#define vec vector
+#define fi first
+#define se second
+#define ins insert
+#define pb push_back
+
+const int inf = INT_MAX;
+const int mod = 1e9 + 7;
+const float eps = 1e-6f;
+
+extern int n;
+extern vec<str> docs;
+extern unordered_map<str, str> lemmas;
+
+void load();
+void print(vec<int>& a);
+bool cmp(pair<int, float>& a, pair<int, float>& b);
+
+struct Node {
+    vec<pair<char, int>> nxt;
+    bool end = false;
+};
+
+struct FTS {
+    unordered_map<str, vec<pair<int, vec<int>>>> ind;
+    vec<Node> tree;
+    vec<int> lens;
+    float avg = 0;
+    float k1 = 1.2f, b = 0.75f;
+    void add(const str& w);
+    void dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx);
+    str fix(str& w);
+    vec<str> adapt(str& text, bool is_q = false);
+    void build();
+    vec<pll> get_phrase(str& phrase);
+    vec<int> search(str& query);
+};
+
+void do_fts();
