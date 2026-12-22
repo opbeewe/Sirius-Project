@@ -5,14 +5,14 @@
             "name": "Debug app",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/app",
+            "program": "${workspaceFolder}/app.exe",
             "args": [],
             "stopAtEntry": false,
             "cwd": "${workspaceFolder}",
             "environment": [],
             "externalConsole": false,
             "MIMode": "gdb",
-            "miDebuggerPath": "/usr/bin/gdb",
+            "miDebuggerPath": "C:/ProgramData/mingw64/mingw64/bin/gdb.exe",
             "setupCommands": [
                 {
                     "description": "Enable pretty-printing for gdb",

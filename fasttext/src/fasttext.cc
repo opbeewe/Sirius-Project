@@ -267,6 +267,11 @@ void FastText::loadModel(std::istream& in) {
     output_ = std::make_shared<QuantMatrix>();
   }
   output_->load(in);
+  // Loading does not check the stream itself, so a failed read would go unnoticed
+  // and leave the matrices zeroed.
+  if (!in.good()) {
+    throw std::invalid_argument("Model file could not be read completely!");
+  }
 
   buildModel();
 }

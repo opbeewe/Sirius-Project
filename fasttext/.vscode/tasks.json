@@ -4,74 +4,31 @@
         {
             "label": "build",
             "type": "shell",
-            "command": "g++",
-            "args": [
-                "-std=c++17",
-                "-g",
-                "-I.",
-                "-Isrc",
-                "-pthread",
-                "main.cpp",
-                "FastTextWrapper.cpp",
-                "-L.",
-                "-lfasttext",
-                "-o",
-                "app"
-            ],
+            "command": "make",
+            "args": [],
             "options": {
                 "cwd": "${workspaceFolder}"
             },
             "group": {
                 "kind": "build",
-                "isDefault": false
+                "isDefault": true
             },
             "problemMatcher": [
                 "$gcc"
-            ]
+            ],
+            "detail": "make -> app.exe (main.cpp + FastTextWrapper.cpp + src/*.cc)"
         },
         {
             "label": "clean",
             "type": "shell",
-            "command": "rm",
+            "command": "make",
             "args": [
-                "-f",
-                "app",
-                "*.o"
+                "clean"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
             },
             "problemMatcher": []
-        },
-        {
-            "type": "cppbuild",
-            "label": "C/C++: g++ сборка активного файла",
-            "command": "/usr/bin/g++",
-            "args": [
-                "-fdiagnostics-color=always",
-                "-std=c++17",
-                "-g",
-                "-I${workspaceFolder}",
-                "-I${workspaceFolder}/src",
-                "-pthread",
-                "${workspaceFolder}/main.cpp",
-                "${workspaceFolder}/FastTextWrapper.cpp",
-                "-L${workspaceFolder}",
-                "-lfasttext",
-                "-o",
-                "${workspaceFolder}/app"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            },
-            "problemMatcher": [
-                "$gcc"
-            ],
-            "group": {
-                "kind": "build",
-                "isDefault": true
-            },
-            "detail": "main.cpp + FastTextWrapper.cpp + libfasttext.a -> app"
         }
     ]
 }

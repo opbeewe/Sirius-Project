@@ -14,4 +14,7 @@ build/
 *.egg-info/
 
 app
+app.exe
 *.a
+
+fasttext_model.bin

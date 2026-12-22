@@ -1,125 +1,86 @@
+# Обёртка над fastText (main.cpp + FastTextWrapper.cpp + библиотека из src/).
+# Программа выводит векторы слов по готовой модели fasttext_model.bin.
 #
-# Copyright (c) 2016-present, Facebook, Inc.
-# All rights reserved.
+# Работает в Windows (MinGW-w64 g++, запускать через make или mingw32-make — из Git Bash,
+# cmd или PowerShell) и в Linux. Объектные файлы лежат в build/.
 #
-# This source code is licensed under the MIT license found in the
-# LICENSE file in the root directory of this source tree.
+#   make                              собрать app.exe (в Linux — app)
+#   make -j8                          то же, но параллельно
+#   make run                          запустить, слова вводятся с клавиатуры
+#   make run WORDS="слово1 слово2"    запустить, передав слова аргументами
+#   make run MODEL=путь/к/модели.bin  другая модель (по умолчанию fasttext_model.bin)
+#   make clean                        удалить app.exe и build/
 #
+# При изменении заголовков пересобирается только то, что от них зависит.
 
-CXX = c++
-CXXFLAGS = -pthread -std=c++11 -march=native
-OBJS = args.o autotune.o matrix.o dictionary.o loss.o productquantizer.o densematrix.o quantmatrix.o vector.o model.o utils.o meter.o fasttext.o
-INCLUDES = -I.
+CXX      := g++
+CXXFLAGS := -std=c++17 -O2 -g -pthread
+LDFLAGS  :=
+INCLUDES := -I. -Isrc
+APP      := app
+MODEL    ?= fasttext_model.bin
+WORDS    ?=
+BUILDDIR := build
 
-opt: CXXFLAGS += -O3 -funroll-loops -DNDEBUG
-opt: fasttext
+# Компилирует один исходник в build/ и попутно записывает его зависимости от заголовков (-MMD)
+COMPILE := $(CXX) $(CXXFLAGS) $(INCLUDES) -MMD -MP -c
 
-coverage: CXXFLAGS += -O0 -fno-inline -fprofile-arcs --coverage
-coverage: fasttext
+# Библиотека fastText — все src/*.cc, кроме src/main.cc (это их собственная утилита командной строки).
+# subst приводит пути к виду src/..., потому что wildcard в Windows выдаёт их с обратными слэшами
+LIB_SRCS := $(filter-out src/main.cc,$(subst \,/,$(wildcard src/*.cc)))
+LIB_OBJS := $(patsubst src/%.cc,$(BUILDDIR)/%.o,$(LIB_SRCS))
 
-debug: CXXFLAGS += -g -O0 -fno-inline
-debug: fasttext
+# Файлы самой программы
+APP_SRCS := main.cpp FastTextWrapper.cpp
+APP_OBJS := $(addprefix $(BUILDDIR)/,$(APP_SRCS:.cpp=.o))
 
-wasm: webassembly/fasttext_wasm.js
+OBJS := $(LIB_OBJS) $(APP_OBJS)
+DEPS := $(OBJS:.o=.d)
 
-wasmdebug: export EMCC_DEBUG=1
-wasmdebug: webassembly/fasttext_wasm.js
+ifeq ($(OS),Windows_NT)
+APP     := app.exe
+# exe не зависит от DLL MinGW (libstdc++-6.dll и др.), поэтому запускается и на других машинах
+LDFLAGS := -static
+endif
 
+# make выполняет команды либо через sh (Git Bash, MSYS2), либо через cmd.exe (cmd, PowerShell,
+# а также make из состава FPC в любой оболочке). Отличаем их по «echo $$PATH»:
+# sh подставит значение переменной, cmd.exe напечатает текст как есть. Пустой ответ (make 3.82
+# с флагом -n не выполняет команды) тоже относим к cmd.exe.
+ifeq (,$(filter-out $$PATH,$(shell echo $$PATH)))
+# cmd.exe печатает сообщение, когда удалять нечего, поэтому удаляем только существующее
+CLEAN_APP   := if exist $(APP) del /q /f $(APP)
+CLEAN_BUILD := if exist $(BUILDDIR) rmdir /s /q $(BUILDDIR)
+MKDIR       := mkdir
+RUN         :=
+else
+CLEAN_APP   := rm -f $(APP)
+CLEAN_BUILD := rm -rf $(BUILDDIR)
+MKDIR       := mkdir -p
+RUN         := ./
+endif
 
-args.o: src/args.cc src/args.h
-	$(CXX) $(CXXFLAGS) -c src/args.cc
+$(APP): $(OBJS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) $^ -o $@
 
-autotune.o: src/autotune.cc src/autotune.h
-	$(CXX) $(CXXFLAGS) -c src/autotune.cc
+# Правила для объектов заданы явно, а не общим шаблоном build/%.o: src/%.cc, иначе для build/main.o
+# нашёлся бы src/main.cc из библиотеки вместо main.cpp проекта
+$(APP_OBJS): $(BUILDDIR)/%.o: %.cpp | $(BUILDDIR)
+	$(COMPILE) $< -o $@
 
-matrix.o: src/matrix.cc src/matrix.h
-	$(CXX) $(CXXFLAGS) -c src/matrix.cc
+$(LIB_OBJS): $(BUILDDIR)/%.o: src/%.cc | $(BUILDDIR)
+	$(COMPILE) $< -o $@
 
-dictionary.o: src/dictionary.cc src/dictionary.h src/args.h
-	$(CXX) $(CXXFLAGS) -c src/dictionary.cc
+$(BUILDDIR):
+	$(MKDIR) $@
 
-loss.o: src/loss.cc src/loss.h src/matrix.h src/real.h
-	$(CXX) $(CXXFLAGS) -c src/loss.cc
-
-productquantizer.o: src/productquantizer.cc src/productquantizer.h src/utils.h
-	$(CXX) $(CXXFLAGS) -c src/productquantizer.cc
-
-densematrix.o: src/densematrix.cc src/densematrix.h src/utils.h src/matrix.h
-	$(CXX) $(CXXFLAGS) -c src/densematrix.cc
-
-quantmatrix.o: src/quantmatrix.cc src/quantmatrix.h src/utils.h src/matrix.h
-	$(CXX) $(CXXFLAGS) -c src/quantmatrix.cc
-
-vector.o: src/vector.cc src/vector.h src/utils.h
-	$(CXX) $(CXXFLAGS) -c src/vector.cc
-
-model.o: src/model.cc src/model.h src/args.h
-	$(CXX) $(CXXFLAGS) -c src/model.cc
-
-utils.o: src/utils.cc src/utils.h
-	$(CXX) $(CXXFLAGS) -c src/utils.cc
-
-meter.o: src/meter.cc src/meter.h
-	$(CXX) $(CXXFLAGS) -c src/meter.cc
-
-fasttext.o: src/fasttext.cc src/*.h
-	$(CXX) $(CXXFLAGS) -c src/fasttext.cc
-
-fasttext: $(OBJS) src/fasttext.cc src/main.cc
-	$(CXX) $(CXXFLAGS) $(OBJS) src/main.cc -o fasttext
+.PHONY: run clean
+run: $(APP)
+	$(RUN)$(APP) -m $(MODEL) $(WORDS)
 
 clean:
-	rm -rf *.o *.gcno *.gcda fasttext *.bc webassembly/fasttext_wasm.js webassembly/fasttext_wasm.wasm
+	-$(CLEAN_APP)
+	-$(CLEAN_BUILD)
 
-
-EMCXX = em++
-EMCXXFLAGS = --bind --std=c++11 -s WASM=1 -s ALLOW_MEMORY_GROWTH=1 -s "EXTRA_EXPORTED_RUNTIME_METHODS=['addOnPostRun', 'FS']" -s "DISABLE_EXCEPTION_CATCHING=0" -s "EXCEPTION_DEBUG=1" -s "FORCE_FILESYSTEM=1" -s "MODULARIZE=1" -s "EXPORT_ES6=1" -s 'EXPORT_NAME="FastTextModule"' -Isrc/
-EMOBJS = args.bc autotune.bc matrix.bc dictionary.bc loss.bc productquantizer.bc densematrix.bc quantmatrix.bc vector.bc model.bc utils.bc meter.bc fasttext.bc main.bc
-
-
-main.bc: webassembly/fasttext_wasm.cc
-	$(EMCXX) $(EMCXXFLAGS)  webassembly/fasttext_wasm.cc -o main.bc
-
-args.bc: src/args.cc src/args.h
-	$(EMCXX) $(EMCXXFLAGS)  src/args.cc -o args.bc
-
-autotune.bc: src/autotune.cc src/autotune.h
-	$(EMCXX) $(EMCXXFLAGS)  src/autotune.cc -o autotune.bc
-
-matrix.bc: src/matrix.cc src/matrix.h
-	$(EMCXX) $(EMCXXFLAGS) src/matrix.cc -o matrix.bc
-
-dictionary.bc: src/dictionary.cc src/dictionary.h src/args.h
-	$(EMCXX) $(EMCXXFLAGS)  src/dictionary.cc -o dictionary.bc
-
-loss.bc: src/loss.cc src/loss.h src/matrix.h src/real.h
-	$(EMCXX) $(EMCXXFLAGS) src/loss.cc -o loss.bc
-
-productquantizer.bc: src/productquantizer.cc src/productquantizer.h src/utils.h
-	$(EMCXX) $(EMCXXFLAGS)  src/productquantizer.cc -o productquantizer.bc
-
-densematrix.bc: src/densematrix.cc src/densematrix.h src/utils.h src/matrix.h
-	$(EMCXX) $(EMCXXFLAGS) src/densematrix.cc -o densematrix.bc
-
-quantmatrix.bc: src/quantmatrix.cc src/quantmatrix.h src/utils.h src/matrix.h
-	$(EMCXX) $(EMCXXFLAGS) src/quantmatrix.cc -o quantmatrix.bc
-
-vector.bc: src/vector.cc src/vector.h src/utils.h
-	$(EMCXX) $(EMCXXFLAGS)  src/vector.cc -o vector.bc
-
-model.bc: src/model.cc src/model.h src/args.h
-	$(EMCXX) $(EMCXXFLAGS)  src/model.cc -o model.bc
-
-utils.bc: src/utils.cc src/utils.h
-	$(EMCXX) $(EMCXXFLAGS)  src/utils.cc -o utils.bc
-
-meter.bc: src/meter.cc src/meter.h
-	$(EMCXX) $(EMCXXFLAGS)  src/meter.cc -o meter.bc
-
-fasttext.bc: src/fasttext.cc src/*.h
-	$(EMCXX) $(EMCXXFLAGS)  src/fasttext.cc -o fasttext.bc
-
-webassembly/fasttext_wasm.js: $(EMOBJS) webassembly/fasttext_wasm.cc Makefile
-	$(EMCXX) $(EMCXXFLAGS) $(EMOBJS) -o webassembly/fasttext_wasm.js
-
-
+# Зависимости от заголовков записывает сам компилятор (-MMD)
+-include $(DEPS)

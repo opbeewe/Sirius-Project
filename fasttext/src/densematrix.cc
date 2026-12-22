@@ -8,6 +8,7 @@
 
 #include "densematrix.h"
 
+#include <algorithm>
 #include <random>
 #include <stdexcept>
 #include <thread>
@@ -168,7 +169,13 @@ void DenseMatrix::load(std::istream& in) {
   in.read((char*)&m_, sizeof(int64_t));
   in.read((char*)&n_, sizeof(int64_t));
   data_ = std::vector<real>(m_ * n_);
-  in.read((char*)data_.data(), m_ * n_ * sizeof(real));
+  // Matrices of large models exceed 2 GiB, and a single read() of that size fails
+  // on MinGW (Windows) and silently leaves the matrix zeroed, so read in chunks.
+  constexpr int64_t chunkSize = (int64_t)1 << 24; // 16M real values = 64 MB
+  for (int64_t i = 0; i < m_ * n_; i += chunkSize) {
+    int64_t size = std::min(chunkSize, m_ * n_ - i);
+    in.read((char*)(data_.data() + i), size * sizeof(real));
+  }
 }
 
 void DenseMatrix::dump(std::ostream& out) const {
