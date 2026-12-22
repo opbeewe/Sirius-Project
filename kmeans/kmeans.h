@@ -8,7 +8,8 @@
 #include <queue>
 #include <vector>
 #include <string>
-#include "similarity.h"
+// #include "similarity.h"
+#include "../common/similarity.h" 
 using namespace std;
 
 struct kmeans {
@@ -26,8 +27,8 @@ struct kmeans {
     vector<vector<int>> group;
     common::Multiply mul;
 
-    // flag: 1 — читать из save.txt (если файла нет/битый — fit + save),
-    //       0 — всегда fit + save
+    // flag: 1 вЂ” Г·ГЁГІГ ГІГј ГЁГ§ save.txt (ГҐГ±Г«ГЁ ГґГ Г©Г«Г  Г­ГҐГІ/ГЎГЁГІГ»Г© вЂ” fit + save),
+    //       0 вЂ” ГўГ±ГҐГЈГ¤Г  fit + save
     kmeans(vector<vector<float>> v1, int cntcl, int mxfit, int cntner, int cntbl, int flag = 0);
 
     void normalize(vector<float>& a);
