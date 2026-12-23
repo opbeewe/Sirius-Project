@@ -23,12 +23,11 @@
 
 using namespace std;
 
-typedef long long ll;
-typedef unsigned long long ull;
-typedef long double ld;
+typedef unsigned int ull;
+typedef float ld;
 typedef string str;
-typedef pair<ll, ll> pll;
-typedef pair<ld, ld> pld;
+typedef pair<int, int> pll;
+typedef pair<float, float> pld;
 
 #define all(x) x.begin(), x.end()
 #define allr(x) x.rbegin(), x.rend()
@@ -38,36 +37,49 @@ typedef pair<ld, ld> pld;
 #define ins insert
 #define pb push_back
 
-const ll inf = LLONG_MAX;
-const ll mod = 1e9 + 7;
-const ld eps = 1e-9;
+const int inf = INT_MAX;
+const int mod = 1e9 + 7;
+const float eps = 1e-6f;
 
-extern ll n;
-extern vec<str> docs;
+extern int n;
+extern vec<str> titles, sections, docs;
 extern unordered_map<str, str> lemmas;
 
 void load();
-void print(vec<ll>& a);
-bool cmp(pair<ll, ld>& a, pair<ll, ld>& b);
+void print(vec<pll>& a);
+bool cmp(pair<int, float>& a, pair<int, float>& b);
 
 struct Node {
-    unordered_map<char, ll> nxt;
+    vec<pair<char, int>> nxt;
     bool end = false;
 };
 
-struct FTS {
-    unordered_map<str, vec<pair<ll, vec<ll>>>> ind;
-    vec<Node> tree;
-    vec<ll> lens;
-    ld avg = 0;
-    ld k1 = 1.2, b = 0.75;
-    void add(const str& w);
-    void dfs(ll v, ll i, ll err, const str& w, str& cur, str& ans, ll& mx);
-    str fix(str& w);
-    vec<str> adapt(str& text, bool is_q = false);
-    void build();
-    vec<pll> get_phrase(str& phrase);
-    vec<ll> search(str& query);
+struct Posting {
+    int id, off, cnt;
 };
 
-void do_fts();
+struct Index {
+    unordered_map<str, vec<Posting>> ind;
+    vec<int> pos;
+    vec<int> lens;
+    int sz = 0;
+    float avg = 0;
+    vec<pll> phrase(str& s);
+    void score(vec<str>& q, float k1, float b, vec<float>& res);
+};
+
+struct FTS {
+    Index tidx, sidx, pidx;
+    vec<pll> pinfo;
+    vec<Node> tree;
+    float k1 = 1.2f, b = 0.75f;
+    void add(const str& w);
+    void dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx);
+    str fix(str& w);
+    vec<str> adapt(str& text, bool is_q = false);
+    void fill(Index& idx, vec<str>& items, unordered_set<str>& vocab);
+    void build();
+    vec<pll> search(str& query, int k);
+};
+
+void run();

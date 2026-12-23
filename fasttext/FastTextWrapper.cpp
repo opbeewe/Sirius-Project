@@ -1,5 +1,6 @@
 #include "FastTextWrapper.h"
 #include <iostream>
+#include <sstream>
 
 FastTextWrapper::FastTextWrapper(const std::string& modelPath)
     : dim(0), loaded(false) {
@@ -28,6 +29,32 @@ std::vector<float> FastTextWrapper::getEmbed(const std::string& word) const {
         result[i] = vec[i];
     }
     return result;
+}
+
+std::vector<float> FastTextWrapper::getSentenceEmbed(const std::string& sentence) const {
+    if (!loaded) {
+        return {};
+    }
+    // Сумма векторов слов; слова разделяются пробельными символами
+    std::vector<float> sum(dim, 0.0f);
+    std::istringstream stream(sentence);
+    std::string word;
+    int count = 0;
+    while (stream >> word) {
+        const std::vector<float> embed = getEmbed(word);
+        for (int i = 0; i < dim; ++i) {
+            sum[i] += embed[i];
+        }
+        ++count;
+    }
+
+    // Если слов нет, остаётся нулевой вектор
+    if (count > 0) {
+        for (int i = 0; i < dim; ++i) {
+            sum[i] /= count;
+        }
+    }
+    return sum;
 }
 
 int FastTextWrapper::getDimension() const {

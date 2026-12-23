@@ -21,6 +21,9 @@ public:
     // Получение вектора слова
     std::vector<float> getEmbed(const std::string& word) const;
 
+    // Получение вектора предложения: сумма векторов его слов, делённая на их количество
+    std::vector<float> getSentenceEmbed(const std::string& sentence) const;
+
     // Размерность векторов
     int getDimension() const;
 };

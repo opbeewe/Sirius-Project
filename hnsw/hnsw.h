@@ -6,6 +6,7 @@
 #include <random>
 #include <string>
 #include <vector>
+#include <unordered_set>
 
 #include "../common/types.h"
 #include "../common/vector_index.h"
@@ -57,7 +58,7 @@ private:
                           int from_level, int to_level, float& sim, bool flag) const;
     std::vector<Candidate> search_layer(const embedding& query, std::uint32_t entry,
                                         float entry_sim, std::size_t ef, int level,
-                                        std::vector<std::uint64_t>& visited, bool flag) const;
+                                        std::unordered_set<std::uint32_t>& visited, bool flag) const;
     std::vector<std::uint32_t> select_neighbours(const std::vector<Candidate>& candidates,
                                                  std::size_t max_count, bool flag) const;
 

@@ -1,5 +1,6 @@
-﻿#include "brute_force/brute_force.h"
+#include "brute_force/brute_force.h"
 #include "hnsw/hnsw.h"
+#include "kmeans/kmeans.h"
 #include "fasttext/FastTextWrapper.h"
 #include "FullTextSearch/fts.h"
 #include "metrics/metrics_common.h"
@@ -95,7 +96,8 @@ public:
             } else if (method == "brute_force") {
                 hits = brute.search_vector(emb, k, true);
             } else if (method == "kmeans") {
-                throw std::runtime_error("kmeans is unavailable: implementation was removed");
+                kmeans.setProbes(positiveInt(request, "nprobe", 8));
+                hits = kmeans.search_vector(emb, k, true);
             }
             else throw std::runtime_error("unknown method: " + method);
         }
@@ -111,6 +113,7 @@ private:
     std::vector<std::string> corpusIds;
     hnsw::Index hnsw;
     brute_force::Index brute;
+    kmeans::Index kmeans;
     FTS fts;
 
     void loadVectors(const fs::path& idPath, const fs::path& dataPath) {
@@ -131,9 +134,11 @@ private:
         for (std::size_t i = 0; i < ids.size(); ++i) {
             hnsw.add(ids[i], vectors[i], true);
             brute.add(ids[i], vectors[i], true);
+            kmeans.add(ids[i], vectors[i], true);
         }
         hnsw.build();
         brute.build();
+        kmeans.build();
         std::cerr << "Vector index size: " << ids.size() << '\n';
     }
 
