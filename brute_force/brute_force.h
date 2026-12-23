@@ -13,33 +13,30 @@
 #include <string>
 #include <vector>
 
-#include "../common/similarity.h"
 #include "../common/types.h"
 #include "../common/vector_index.h"
+#include "../vector_search/vsearch.h"
 
 namespace brute_force {
 
-using common::Multiply;
 
 class Index : public VectorIndex {
 public:
     // multiply выбирает, чем считается скалярное произведение: AVX или обычным циклом.
-    explicit Index(Multiply multiply = Multiply::Simd);
+    explicit Index();
 
-    void add(const std::string& id, const Embedding& embedding) override;
+    void add(const std::string& id, const embedding& embedding, bool flag);
     void build() override;
-    SearchResult search_vector(const Embedding& query, std::size_t k) const override;
+    SearchResult search_vector(const embedding& query, std::size_t k, bool flag) const override;
 
     std::size_t size() const { return ids_.size(); }  // сколько элементов добавлено
     std::size_t dim() const { return dim_; }          // длина эмбеддингов; 0 у пустого индекса
 
 private:
-    Multiply multiply_;
     std::size_t dim_ = 0;
 
     std::vector<std::string> ids_;
-    std::vector<float> vectors_;    // эмбеддинги подряд: элемент i лежит в [i * dim_, (i + 1) * dim_)
-    std::vector<float> inv_norms_;  // обратные длины эмбеддингов
+    std::vector<const embedding*> vectors_;    // эмбеддинги подряд: элемент i лежит в [i * dim_, (i + 1) * dim_)
     bool built_ = false;
 };
 

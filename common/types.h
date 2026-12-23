@@ -1,10 +1,12 @@
 #pragma once
-
+#include "../vector_search/vsearch.h"
 #include <cstddef>
 #include <string>
 #include <vector>
 
-using Embedding = std::vector<float>;
+
+
+
 
 struct Document {
     std::string id;
@@ -13,7 +15,7 @@ struct Document {
 
 struct Query {
     std::string text;
-    Embedding embedding;
+    embedding embedding;
 };
 
 struct Hit {
@@ -26,5 +28,5 @@ using SearchResult = std::vector<Hit>;
 class Searcher {
 public:
     virtual ~Searcher() = default;
-    virtual SearchResult search(const Query& query, std::size_t k) const = 0;
+    virtual SearchResult search(const Query& query, std::size_t k,bool flag) const = 0;
 };

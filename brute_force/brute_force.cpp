@@ -29,39 +29,35 @@ std::string dimension_error(const char* method, std::size_t got, std::size_t exp
 
 }  // namespace
 
-Index::Index(Multiply multiply) : multiply_(multiply) {}
+Index::Index()= default;
 
-void Index::add(const std::string& id, const Embedding& embedding) {
-    if (embedding.empty()) throw std::invalid_argument("brute_force::Index::add: embedding is empty");
+void Index::add(const std::string& id,const embedding& embedding, bool flag) {
+    if (embedding.emb.empty()) throw std::invalid_argument("brute_force::Index::add: embedding is empty");
     if (dim_ == 0) {
-        dim_ = embedding.size();
-    } else if (embedding.size() != dim_) {
-        throw std::invalid_argument(dimension_error("add", embedding.size(), dim_));
+        dim_ = embedding.emb.size();
+    } else if (embedding.emb.size() != dim_) {
+        throw std::invalid_argument(dimension_error("add", embedding.emb.size(), dim_));
     }
 
     ids_.push_back(id);
-    vectors_.insert(vectors_.end(), embedding.begin(), embedding.end());
-    inv_norms_.push_back(common::inverse_norm(embedding.data(), dim_, multiply_));
+    vectors_.push_back(&embedding);
 }
 
 void Index::build() {
     built_ = true;  // строить нечего, обратные длины посчитаны в add()
 }
 
-SearchResult Index::search_vector(const Embedding& query, std::size_t k) const {
+SearchResult Index::search_vector(const embedding& query, std::size_t k, bool flag) const {
     if (!built_) throw std::logic_error("brute_force::Index: call build() before search");
     SearchResult hits;
     if (k == 0 || ids_.empty()) return hits;
-    if (query.size() != dim_) throw std::invalid_argument(dimension_error("search", query.size(), dim_));
+    if (query.emb.size() != dim_) throw std::invalid_argument(dimension_error("search", query.emb.size(), dim_));
 
-    // Считаем схожесть с каждым элементом, держа в куче k лучших, чтобы не сортировать всё.
-    const float* raw_query = query.data();
-    const float query_inv_norm = common::inverse_norm(raw_query, dim_, multiply_);
+
     const std::size_t count = std::min(k, ids_.size());
     std::priority_queue<Scored, std::vector<Scored>, std::greater<Scored>> best;  // наверху самый далёкий из лучших
     for (std::size_t i = 0; i < ids_.size(); ++i) {
-        const Scored scored{common::dot(raw_query, vectors_.data() + i * dim_, dim_, multiply_) * query_inv_norm *
-                                inv_norms_[i],
+        const Scored scored{vectors_[i]->similarity_opt(query),
                             static_cast<std::uint32_t>(i)};
         if (best.size() < count || best.top() < scored) {  // худший из лучших дальше нового
             best.push(scored);
