@@ -1,27 +1,3 @@
-// Оценка полнотекстового поиска из FullTextSearch на размеченной выборке.
-//
-// Программа строит индекс по корпусу документов, для каждого вопроса из valid.jsonl выполняет поиск
-// и сверяет первые 10 результатов с правильными ответами (positive_ids) по идентификатору документа:
-//   Hit@1, Hit@5, Hit@10  - доля запросов, где правильный документ есть среди первых 1, 5 или 10;
-//   MRR@10                - среднее 1/ранг первого правильного документа (0, если его нет в первых 10);
-//   Recall@10             - средняя доля правильных документов, попавших в первые 10.
-//
-// Сборка и запуск - через Makefile в корне репозитория (Windows: make или mingw32-make, Linux: make):
-//   make                                                     собрать metrics/metrics_app
-//   make run                                                 запустить на metrics/documents.jsonl
-//   make run ARGS="--limit 100 --dump results.tsv"           первые 100 вопросов и файл с топ-10 каждого
-// Вручную: g++ -std=c++17 -O2 -o metrics/metrics_app metrics/main.cpp FullTextSearch/fts.cpp
-//   и ./metrics/metrics_app metrics/documents.jsonl [metrics/valid.jsonl] [опции] - словарь лемм и valid.jsonl
-//   берутся по умолчанию.
-//
-// Нужны два входных файла:
-//   documents.jsonl (корпус) - тексты документов, среди которых идёт поиск; одна строка на документ:
-//                  {"id": "39:1", "text": "текст документа"} (поле _id тоже принимается; остальные поля,
-//                  например title, не используются);
-//   valid.jsonl   - вопросы с правильными ответами (question, positive_ids); по умолчанию metrics/valid.jsonl.
-//
-// Разбор JSON, чтение valid.jsonl и расчёт метрик общие для программ оценки и лежат в metrics_common.h.
-
 #include "metrics_common.h"
 
 #include "../FullTextSearch/fts.h"
@@ -44,13 +20,10 @@ namespace {
 
 using namespace metrics;
 
-// ---------- Загрузка данных ----------
-
-// Номер документа в корпусе совпадает с его номером в docs, по которому его возвращает поиск
 struct Corpus {
-    std::vector<std::string> ids;                          // ids[i] - идентификатор документа с номером i
-    std::vector<std::string> texts;                        // texts[i] - его текст
-    std::unordered_map<std::string, std::size_t> indexOf;  // идентификатор -> номер документа
+    std::vector<std::string> ids;
+    std::vector<std::string> texts;
+    std::unordered_map<std::string, std::size_t> indexOf;
 };
 
 Corpus loadCorpus(const std::string& path) {
@@ -88,8 +61,6 @@ Corpus loadCorpus(const std::string& path) {
     return corpus;
 }
 
-// Загружает словарь лемм (две колонки: базовая форма и словоформа) в lemmas для fts.cpp.
-// load() из fts.cpp делает то же самое, но ищет файл только в текущем каталоге.
 void loadLemmas(const std::string& path) {
     std::ifstream in(path);
     if (!in) {
@@ -97,7 +68,7 @@ void loadLemmas(const std::string& path) {
     }
     std::string base, form;
     while (in >> base >> form) {
-        if (base.compare(0, 3, "\xEF\xBB\xBF") == 0) {  // метка BOM в начале файла прилипает к первой базовой форме
+        if (base.compare(0, 3, "\xEF\xBB\xBF") == 0) {
             base.erase(0, 3);
         }
         lemmas[form] = base;
@@ -107,14 +78,12 @@ void loadLemmas(const std::string& path) {
     }
 }
 
-// ---------- Параметры запуска ----------
-
 struct Options {
-    std::string corpusPath;                                           // корпус
-    std::string validPath = "metrics/valid.jsonl";                    // вопросы с правильными ответами
-    std::string lemmasPath = "FullTextSearch/lemmatization-en.txt";   // словарь лемм
-    std::string dumpPath;                                             // если задан - файл с топ-10 каждого запроса
-    std::size_t limit = 0;                                            // 0 - все запросы
+    std::string corpusPath;
+    std::string validPath = "metrics/valid.jsonl";
+    std::string lemmasPath = "FullTextSearch/lemmatization-en.txt";
+    std::string dumpPath;
+    std::size_t limit = 0;
 };
 
 void printUsage(const char* program) {
@@ -138,7 +107,6 @@ std::size_t parseCount(const std::string& text) {
         try {
             return std::stoull(text);
         } catch (const std::exception&) {
-            // Слишком большое число - сообщение формируется ниже
         }
     }
     throw std::runtime_error("ожидалось неотрицательное целое число, получено \"" + text + "\"");
@@ -149,7 +117,6 @@ Options parseOptions(int argc, char** argv) {
     std::vector<std::string> positional;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        // Значение опции - следующий аргумент
         const auto value = [&]() -> std::string {
             if (i + 1 >= argc) {
                 throw std::runtime_error("после " + arg + " не указано значение");
@@ -182,9 +149,8 @@ Options parseOptions(int argc, char** argv) {
 }
 
 }  // namespace
-
 int main(int argc, char** argv) {
-    const ConsoleUtf8 console;  // русский текст в консоли Windows
+    const ConsoleUtf8 console;
 
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "-h" || std::string(argv[i]) == "--help") {
@@ -197,7 +163,6 @@ int main(int argc, char** argv) {
     try {
         const Options options = parseOptions(argc, argv);
 
-        // Всё, что может закончиться ошибкой, проверяется до построения индекса - оно занимает минуты
         std::ofstream dump;
         if (!options.dumpPath.empty()) {
             dump.open(options.dumpPath);
@@ -215,21 +180,20 @@ int main(int argc, char** argv) {
         Corpus corpus = loadCorpus(options.corpusPath);
         std::cerr << "Документов: " << corpus.ids.size() << " (" << secondsSince(start) << " с)" << std::endl;
 
-        // FTS строит индекс и ищет по глобальным n и docs, поэтому отдаём корпус ему
         n = static_cast<int>(corpus.texts.size());
+        titles.assign(n, "");
+        sections.assign(n, "");
         docs = std::move(corpus.texts);
         loadLemmas(options.lemmasPath);
 
         start = Clock::now();
-        // Индекс намеренно не освобождается: удаление миллионов мелких векторов занимает десятки секунд,
-        // а при выходе из программы эту память всё равно вернёт операционная система
         FTS& fts = *new FTS();
         fts.build();
         std::cerr << "Индекс построен за " << secondsSince(start) << " с" << std::endl;
 
         Metrics metrics;
-        std::size_t skipped = 0;  // запросы без правильных ответов
-        std::size_t unknown = 0;  // правильные документы, которых нет в корпусе
+        std::size_t skipped = 0;
+        std::size_t unknown = 0;
         start = Clock::now();
         for (const Query& query : queries) {
             const std::unordered_set<std::string> positives(query.positiveIds.begin(), query.positiveIds.end());
@@ -243,12 +207,20 @@ int main(int argc, char** argv) {
                 }
             }
 
-            std::string text = query.question;  // search принимает неконстантную ссылку
-            const std::vector<int> ranking = fts.search(text, 10);
+            std::string text = query.question;
+            const vec<pll> ranking = fts.search(text, 50);
             std::vector<std::string> top;
-            for (std::size_t i = 0; i < std::min(kTop, ranking.size()); ++i) {
-                top.push_back(corpus.ids[ranking[i]]);
+            std::unordered_set<int> seen_docs;
+            for (const auto& match : ranking) {
+                int doc_id = match.first;
+                if (seen_docs.insert(doc_id).second) {
+                    top.push_back(corpus.ids[doc_id]);
+                    if (top.size() == kTop) {
+                        break;
+                    }
+                }
             }
+
             update(metrics, top, positives);
             if (dump.is_open()) {
                 dump << query.id << '\t' << join(query.positiveIds) << '\t' << join(top) << '\t' << query.question
@@ -267,9 +239,9 @@ int main(int argc, char** argv) {
             throw std::runtime_error("нет запросов для оценки");
         }
         printMetrics(metrics);
-    } catch (const std::exception& e) {
-        std::cerr << "Ошибка: " << e.what() << std::endl;
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "Ошибка: " << error.what() << std::endl;
         return 1;
     }
-    return 0;
 }
