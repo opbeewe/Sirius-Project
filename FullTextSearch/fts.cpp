@@ -167,6 +167,11 @@ str FTS::fix(str& w) {
 }
 
 vec<str> FTS::adapt(str& text, bool is_q) {
+    static const unordered_set<str> stop = {
+        "the", "a", "an", "of", "in", "on", "at", "to", "for",
+        "is", "was", "were", "are", "by", "with", "as", "from",
+        "and", "or", "that", "this", "it"
+    };
     vec<str> res;
     str now, p;
     bool flag = false;
@@ -181,15 +186,16 @@ vec<str> FTS::adapt(str& text, bool is_q) {
                 str w = now;
                 if (lemmas.count(now))
                     w = lemmas[now];
-                if (is_q)
-                    w = fix(w);
                 if (flag) {
                     if (!p.empty())
                         p += " ";
                     p += w;
                 }
-                else
+                else if (!stop.count(w)) {
+                    if (is_q && w.size() >= 6)
+                        w = fix(w);
                     res.pb(w);
+                }
                 now = "";
             }
             if (is_q && c == '"') {
@@ -282,6 +288,7 @@ vec<pll> FTS::search(str& query, int k) {
     }
     int td = min(n, max(k * 5, 50));
     partial_sort(dt.begin(), dt.begin() + td, dt.end(), cmp);
+
     int m = pinfo.size();
     vec<float> ps(m, 0.0f);
     idx.score(q, k1, b, ps, text_weight);
