@@ -22,6 +22,8 @@ using namespace metrics;
 
 struct Corpus {
     std::vector<std::string> ids;
+    std::vector<std::string> titles;
+    std::vector<std::string> sections;
     std::vector<std::string> texts;
     std::unordered_map<std::string, std::size_t> indexOf;
 };
@@ -48,8 +50,13 @@ Corpus loadCorpus(const std::string& path) {
             ++duplicates;
             return;
         }
+        const json::Value* title = doc.find("title");
+        const json::Value* section = doc.find("section");
+
         corpus.indexOf[id->string] = corpus.ids.size();
         corpus.ids.push_back(id->string);
+        corpus.titles.push_back((title != nullptr && title->is(json::Value::Type::String)) ? title->string : "");
+        corpus.sections.push_back((section != nullptr && section->is(json::Value::Type::String)) ? section->string : "");
         corpus.texts.push_back(text->string);
     });
     if (corpus.ids.empty()) {
@@ -181,8 +188,8 @@ int main(int argc, char** argv) {
         std::cerr << "Документов: " << corpus.ids.size() << " (" << secondsSince(start) << " с)" << std::endl;
 
         n = static_cast<int>(corpus.texts.size());
-        titles.assign(n, "");
-        sections.assign(n, "");
+        titles = std::move(corpus.titles);
+        sections = std::move(corpus.sections);
         docs = std::move(corpus.texts);
         loadLemmas(options.lemmasPath);
 
