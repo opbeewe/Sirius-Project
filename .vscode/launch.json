@@ -5,7 +5,7 @@
             "name": "Отладка metrics",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/metrics/metrics_app",
+            "program": "${workspaceFolder}/metrics/metrics_app.exe",
             "args": [
                 "metrics/documents.jsonl"
             ],
@@ -14,7 +14,7 @@
             "environment": [],
             "externalConsole": false,
             "MIMode": "gdb",
-            "miDebuggerPath": "/usr/bin/gdb",
+            "miDebuggerPath": "C:/ProgramData/mingw64/mingw64/bin/gdb.exe",
             "setupCommands": [
                 {
                     "description": "Включить автоматическое форматирование для gdb",

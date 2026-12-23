@@ -4,30 +4,31 @@
         {
             "label": "Сборка metrics",
             "type": "shell",
-            "command": "/usr/bin/g++",
-            "args": [
-                "-fdiagnostics-color=always",
-                "-std=c++17",
-                "-O2",
-                "-g",
-                "-Wall",
-                "-Wextra",
-                "metrics/main.cpp",
-                "FullTextSearch/fts.cpp",
-                "-o",
-                "metrics/metrics_app"
-            ],
+            "command": "make",
+            "args": [],
             "options": {
                 "cwd": "${workspaceFolder}"
             },
-            "problemMatcher": [
-                "$gcc"
-            ],
             "group": {
                 "kind": "build",
                 "isDefault": true
             },
-            "detail": "metrics/main.cpp + FullTextSearch/fts.cpp -> metrics/metrics_app"
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "detail": "make -> metrics/metrics_app.exe (metrics/main.cpp + FullTextSearch/fts.cpp)"
+        },
+        {
+            "label": "Очистка metrics",
+            "type": "shell",
+            "command": "make",
+            "args": [
+                "clean"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
         }
     ]
 }
