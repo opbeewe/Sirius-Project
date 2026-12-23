@@ -39,6 +39,7 @@ public:
 
     void add(const std::string& id,const embedding& embedding, bool flag);
     void build();
+    void setEfSearch(int value);
     SearchResult search_vector(const embedding& query, std::size_t k, bool flag) const override;
 
     std::size_t size() const { return ids_.size(); }  // сколько элементов добавлено
@@ -76,3 +77,4 @@ private:
 };
 
 }  // namespace hnsw
+
