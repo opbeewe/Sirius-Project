@@ -7,9 +7,10 @@ unordered_map<str, str> lemmas;
 void load() {
     ifstream fin("lemmatization-en.txt");
     str base, form;
-    while (fin >> base >> form)
+    while (fin >> base >> form) {
         if (base != form)
             lemmas[form] = base;
+    }
 }
 
 void print(vec<pll>& a) {
@@ -83,7 +84,7 @@ vec<pll> Index::phrase(str& s) {
     return res;
 }
 
-void Index::score(vec<str>& q, float k1, float b, vec<float>& res) {
+void Index::score(vec<str>& q, float k1, float b, vec<float>& res, float wgt) {
     for (auto& w : q) {
         if (w.find(' ') == str::npos) {
             if (!ind.count(w)) continue;
@@ -92,7 +93,7 @@ void Index::score(vec<str>& q, float k1, float b, vec<float>& res) {
             for (auto& p : ind[w]) {
                 int id = p.id;
                 int tf = p.cnt;
-                res[id] += idf * (tf * (k1 + 1.0f)) / (tf + k1 * (1.0f - b + b * lens[id] / avg));
+                res[id] += wgt * idf * (tf * (k1 + 1.0f)) / (tf + k1 * (1.0f - b + b * lens[id] / avg));
             }
         }
         else {
@@ -103,7 +104,7 @@ void Index::score(vec<str>& q, float k1, float b, vec<float>& res) {
             for (auto& p : matches) {
                 int id = p.fi;
                 int tf = p.se;
-                res[id] += idf * (tf * (k1 + 1.0f)) / (tf + k1 * (1.0f - b + b * lens[id] / avg));
+                res[id] += wgt * idf * (tf * (k1 + 1.0f)) / (tf + k1 * (1.0f - b + b * lens[id] / avg));
             }
         }
     }
@@ -132,7 +133,7 @@ void FTS::add(const str& w) {
 void FTS::dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx) {
     int len = w.size();
     if (i == len && tree[v].end) {
-        int freq = didx.ind[cur].size();
+        int freq = tidx.ind[cur].size() + sidx.ind[cur].size() + didx.ind[cur].size();
         if (freq > mx) {
             mx = freq;
             ans = cur;
@@ -157,7 +158,7 @@ void FTS::dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx) 
 }
 
 str FTS::fix(str& w) {
-    if (didx.ind.count(w) || w.size() < 2)
+    if (tidx.ind.count(w) || sidx.ind.count(w) || didx.ind.count(w) || w.size() < 2)
         return w;
     str ans = w, cur = "";
     int mx = -1;
@@ -237,35 +238,27 @@ void FTS::fill(Index& idx, vec<str>& items, unordered_set<str>& vocab) {
 void FTS::build() {
     tree.assign(1, Node());
     unordered_set<str> vocab;
-    vec<str> d(n), paras;
+    intro.resize(n);
+    for (int i = 0; i < n; i++)
+        intro[i] = sections[i].empty();
+    fill(tidx, titles, vocab);
+    fill(sidx, sections, vocab);
+    vec<str> paras;
     rng.resize(n);
     for (int i = 0; i < n; i++) {
-        d[i] = titles[i] + " " + sections[i] + " " + docs[i];
         int st = paras.size();
         stringstream ss(docs[i]);
         str line;
         int id = 0;
         while (getline(ss, line)) {
             if (line.empty()) continue;
-            paras.pb(titles[i] + " " + sections[i] + " " + line);
+            paras.pb(move(line));
             pinfo.pb({i, id++});
         }
         rng[i] = {st, (int)paras.size()};
-        titles[i].clear();
-        titles[i].shrink_to_fit();
-        sections[i].clear();
-        sections[i].shrink_to_fit();
-        docs[i].clear();
-        docs[i].shrink_to_fit();
     }
-    titles.clear();
-    titles.shrink_to_fit();
-    sections.clear();
-    sections.shrink_to_fit();
-    docs.clear();
-    docs.shrink_to_fit();
     pinfo.shrink_to_fit();
-    fill(didx, d, vocab);
+    fill(didx, docs, vocab);
     fill(idx, paras, vocab);
     for (const auto& w : vocab)
         add(w);
@@ -276,21 +269,31 @@ void FTS::build() {
 
 vec<pll> FTS::search(str& query, int k) {
     vec<str> q = adapt(query, true);
-    vec<float> ds(n, 0.0f);
-    didx.score(q, k1, b, ds);
+    vec<float> ts(n, 0.0f), ss(n, 0.0f), ds(n, 0.0f);
+    tidx.score(q, k1, b, ts, title_weight);
+    sidx.score(q, k1, b, ss, section_weight);
+    didx.score(q, k1, b, ds, text_weight);
     vec<pair<int, float>> dt(n);
-    for (int i = 0; i < n; i++)
-        dt[i] = {i, ds[i]};
+    for (int i = 0; i < n; i++) {
+        float sc = ts[i] + ss[i] + ds[i];
+        if (intro[i] && sc > eps)
+            sc += intro_bonus;
+        dt[i] = {i, sc};
+    }
     int td = min(n, max(k * 5, 50));
     partial_sort(dt.begin(), dt.begin() + td, dt.end(), cmp);
     int m = pinfo.size();
     vec<float> ps(m, 0.0f);
-    idx.score(q, k1, b, ps);
+    idx.score(q, k1, b, ps, text_weight);
     vec<pair<int, float>> tot;
     for (int i = 0; i < td; i++) {
         int id = dt[i].fi;
-        for (int j = rng[id].fi; j < rng[id].se; j++)
-            tot.pb({j, ps[j]});
+        for (int j = rng[id].fi; j < rng[id].se; j++) {
+            float sc = ts[id] + ss[id] + ps[j];
+            if (intro[id] && sc > eps)
+                sc += intro_bonus;
+            tot.pb({j, sc});
+        }
     }
     k = min(k, (int)tot.size());
     partial_sort(tot.begin(), tot.begin() + k, tot.end(), cmp);

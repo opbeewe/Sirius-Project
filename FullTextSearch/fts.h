@@ -65,14 +65,16 @@ struct Index {
     int sz = 0;
     float avg = 0;
     vec<pll> phrase(str& s);
-    void score(vec<str>& q, float k1, float b, vec<float>& res);
+    void score(vec<str>& q, float k1, float b, vec<float>& res, float wgt = 1.0f);
 };
 
 struct FTS {
-    Index didx, idx;
+    Index tidx, sidx, didx, idx;
     vec<pll> pinfo, rng;
+    vec<char> intro;
     vec<Node> tree;
     float k1 = 1.6f, b = 0.175f;
+    float title_weight = 5.5f, section_weight = 1.0f, text_weight = 1.0f, intro_bonus = 8.5f;
     void add(const str& w);
     void dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx);
     str fix(str& w);
