@@ -12,7 +12,8 @@ public:
     float len;
     embedding(const std::vector<float>& a);
     float similarity_opt(const embedding& a) const;
-    float similarity(const embedding& a) const;
+    float similarity_base(const embedding& a) const;
+    float similarity(const embedding& b,bool flag) const;
     void add_opt(const embedding& b);
     void add(const embedding& b);
 };

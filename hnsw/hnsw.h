@@ -37,9 +37,9 @@ public:
     Index();
     Index(const Params &params);
 
-    void add(const std::string& id,const embedding& embedding);
+    void add(const std::string& id,const embedding& embedding, bool flag);
     void build();
-    SearchResult search_vector(const embedding& query, std::size_t k) const override;
+    SearchResult search_vector(const embedding& query, std::size_t k, bool flag) const override;
 
     std::size_t size() const { return ids_.size(); }  // сколько элементов добавлено
     std::size_t dim() const { return dim_; }          // длина эмбеддингов; 0 у пустого индекса
@@ -51,14 +51,14 @@ private:
     };
 
     int random_level();
-    void insert(std::uint32_t id);
+    void insert(std::uint32_t id,bool flag);
     std::uint32_t descend(const embedding &query, std::uint32_t entry,
-                          int from_level, int to_level, float& sim) const;
+                          int from_level, int to_level, float& sim, bool flag) const;
     std::vector<Candidate> search_layer(const embedding& query, std::uint32_t entry,
                                         float entry_sim, std::size_t ef, int level,
-                                        std::vector<std::uint64_t>& visited) const;
+                                        std::vector<std::uint64_t>& visited, bool flag) const;
     std::vector<std::uint32_t> select_neighbours(const std::vector<Candidate>& candidates,
-                                                 std::size_t max_count) const;
+                                                 std::size_t max_count, bool flag) const;
 
 
     Params params_;

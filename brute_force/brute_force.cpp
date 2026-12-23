@@ -31,7 +31,7 @@ std::string dimension_error(const char* method, std::size_t got, std::size_t exp
 
 Index::Index()= default;
 
-void Index::add(const std::string& id,const embedding& embedding) {
+void Index::add(const std::string& id,const embedding& embedding, bool flag) {
     if (embedding.emb.empty()) throw std::invalid_argument("brute_force::Index::add: embedding is empty");
     if (dim_ == 0) {
         dim_ = embedding.emb.size();
@@ -47,7 +47,7 @@ void Index::build() {
     built_ = true;  // строить нечего, обратные длины посчитаны в add()
 }
 
-SearchResult Index::search_vector(const embedding& query, std::size_t k) const {
+SearchResult Index::search_vector(const embedding& query, std::size_t k, bool flag) const {
     if (!built_) throw std::logic_error("brute_force::Index: call build() before search");
     SearchResult hits;
     if (k == 0 || ids_.empty()) return hits;

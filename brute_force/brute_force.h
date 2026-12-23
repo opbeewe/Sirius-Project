@@ -25,9 +25,9 @@ public:
     // multiply выбирает, чем считается скалярное произведение: AVX или обычным циклом.
     explicit Index();
 
-    void add(const std::string& id, const embedding& embedding);
+    void add(const std::string& id, const embedding& embedding, bool flag);
     void build() override;
-    SearchResult search_vector(const embedding& query, std::size_t k) const override;
+    SearchResult search_vector(const embedding& query, std::size_t k, bool flag) const override;
 
     std::size_t size() const { return ids_.size(); }  // сколько элементов добавлено
     std::size_t dim() const { return dim_; }          // длина эмбеддингов; 0 у пустого индекса

@@ -44,7 +44,7 @@ Index::Index(const Params& params)
     level_mult_ = 1.0 / std::log(params_.M);
 }
 
-void Index::add(const std::string& id, const embedding& embed) {
+void Index::add(const std::string& id, const embedding& embed, bool flag) {
     if (embed.emb.empty()) throw std::invalid_argument("hnsw::Index::add: embedding is empty");
     if (dim_ == 0) {
         dim_ = embed.emb.size();
@@ -68,7 +68,7 @@ void Index::build() {
     built_ = true;
 }
 
-SearchResult Index::search_vector(const embedding& query, std::size_t k) const {
+SearchResult Index::search_vector(const embedding& query, std::size_t k, bool flag) const {
     if (!built_) throw std::logic_error("hnsw::Index: call build() before search");
     SearchResult hits;
     if (k == 0 || nodes_.empty()) return hits;
@@ -89,8 +89,8 @@ SearchResult Index::search_vector(const embedding& query, std::size_t k) const {
         std::vector<std::uint64_t> visited = new_visited(nodes_.size());
         // Спускаемся с верхнего слоя к лучшей точке входа и ищем на нулевом.
         float sim = vectors_[entry_point_]->similarity_opt(query);
-        const std::uint32_t entry = descend(query, entry_point_, top_level_, 0, sim);
-        found = search_layer(query, entry, sim, ef, 0, visited);
+        const std::uint32_t entry = descend(query, entry_point_, top_level_, 0, sim,flag);
+        found = search_layer(query, entry, sim, ef, 0, visited,flag);
     }
 
     const std::size_t count = std::min(k, found.size());
@@ -111,7 +111,7 @@ int Index::random_level() {
 
 // Вставляет вершину id в граф: выбирает ей уровень, спускается от точки входа до этого уровня
 // и связывает с ближайшими вершинами на каждом слое.
-void Index::insert(std::uint32_t id) {
+void Index::insert(std::uint32_t id,bool flag) {
     const int level = random_level();
     nodes_[id].links.resize(level + 1);
     if (top_level_ < 0) {  // первая вершина — просто точка входа
@@ -121,16 +121,16 @@ void Index::insert(std::uint32_t id) {
     }
 
     std::vector<std::uint64_t> visited = new_visited(nodes_.size());
-    float sim = vectors_[id]->similarity_opt(*vectors_[entry_point_]);
-    std::uint32_t entry = descend(*vectors_[id],entry_point_, top_level_, level, sim);
+    float sim = vectors_[id]->similarity(*vectors_[entry_point_],flag);
+    std::uint32_t entry = descend(*vectors_[id],entry_point_, top_level_, level, sim,flag);
 
     for (int current = std::min(level, top_level_); current >= 0; --current) {
         std::fill(visited.begin(), visited.end(), 0);  // связи на каждом слое свои
         const std::vector<Candidate> found =
             search_layer(*vectors_[id],entry, sim, static_cast<std::size_t>(params_.ef_construction),
-                         current, visited);
+                         current, visited,flag);
         const std::vector<std::uint32_t> neighbours =
-            select_neighbours(found, static_cast<std::size_t>(params_.M));
+            select_neighbours(found, static_cast<std::size_t>(params_.M),flag);
         nodes_[id].links[current] = neighbours;
 
         const std::size_t max_links = current == 0 ? 2 * static_cast<std::size_t>(params_.M)
@@ -143,9 +143,9 @@ void Index::insert(std::uint32_t id) {
             std::vector<Candidate> candidates;
             candidates.reserve(links.size());
             for (std::uint32_t link : links) {
-                candidates.push_back({ vectors_[id]->similarity_opt(*vectors_[entry_point_]),link});
+                candidates.push_back({ vectors_[id]->similarity(*vectors_[entry_point_],flag),link});
             }
-            links = select_neighbours(candidates, max_links);
+            links = select_neighbours(candidates, max_links,flag);
         }
         entry = found.front().id;  // на слой ниже заходим с лучшей из найденных здесь
         sim = found.front().sim;
@@ -159,13 +159,13 @@ void Index::insert(std::uint32_t id) {
 // Жадный спуск по слоям от from_level до to_level + 1: пока у вершины есть сосед ближе неё самой,
 // переходим к нему. Возвращает вершину, с которой надо продолжать на to_level.
 std::uint32_t Index::descend(const embedding&query, std::uint32_t entry,
-                             int from_level, int to_level, float& sim) const {
+                             int from_level, int to_level, float& sim, bool flag) const {
     for (int level = from_level; level > to_level; --level) {
         bool improved = true;
         while (improved) {
             improved = false;
             for (std::uint32_t neighbour : nodes_[entry].links[level]) {
-                const float neighbour_sim = vectors_[neighbour]->similarity_opt(query);
+                const float neighbour_sim = vectors_[neighbour]->similarity(query,flag);
                 if (neighbour_sim > sim) {
                     sim = neighbour_sim;
                     entry = neighbour;
@@ -182,7 +182,7 @@ std::uint32_t Index::descend(const embedding&query, std::uint32_t entry,
 // Возвращает не более ef вершин — от ближней к дальней.
 std::vector<Candidate> Index::search_layer(const embedding &query, uint32_t entry,
                                            float entry_sim, std::size_t ef, int level,
-                                           std::vector<std::uint64_t>& visited) const {
+                                           std::vector<std::uint64_t>& visited, bool flag) const {
     // found — все найденные (их не больше ef): наверху самый далёкий.
     // candidates — те, чьи соседи ещё не просмотрены: наверху самый близкий.
     std::priority_queue<Candidate, std::vector<Candidate>, std::greater<Candidate>> found;
@@ -200,7 +200,7 @@ std::vector<Candidate> Index::search_layer(const embedding &query, uint32_t entr
         for (std::uint32_t neighbour : nodes_[current.id].links[level]) {
             if (is_visited(visited, neighbour)) continue;
             mark_visited(visited, neighbour);
-            const float neighbour_sim = vectors_[neighbour]->similarity_opt(query);
+            const float neighbour_sim = vectors_[neighbour]->similarity(query,flag);
             if (found.size() < ef || neighbour_sim > found.top().sim) {
                 candidates.push({neighbour_sim, neighbour});
                 found.push({neighbour_sim, neighbour});
@@ -221,7 +221,7 @@ std::vector<Candidate> Index::search_layer(const embedding &query, uint32_t entr
 // лежит в Candidate::sim): такая связь лишняя, а граф без неё связнее (эвристика из статьи о HNSW).
 // Если выбрано меньше max_count, добираем самыми близкими из пропущенных.
 std::vector<std::uint32_t> Index::select_neighbours(const std::vector<Candidate>& candidates,
-                                                    std::size_t max_count) const {
+                                                    std::size_t max_count, bool flag) const {
     std::vector<Candidate> sorted = candidates;
     sort_by_similarity(sorted);
 
@@ -232,7 +232,7 @@ std::vector<std::uint32_t> Index::select_neighbours(const std::vector<Candidate>
         if (selected.size() == max_count) break;
         bool closer_to_selected = false;
         for (std::uint32_t id : selected) {
-            if (vectors_[id]->similarity_opt(*vectors_[candidate.id]) > candidate.sim) {
+            if (vectors_[id]->similarity(*vectors_[candidate.id],flag) > candidate.sim) {
                 closer_to_selected = true;
                 break;
             }

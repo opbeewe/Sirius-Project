@@ -51,7 +51,7 @@ float hsum_avx(__m256 v) {
 		return ans / (a.len * len);
  }
 
-	float embedding::similarity(const embedding& a) const{
+	float embedding::similarity_base(const embedding& a) const{
 
 		if (a.emb.size() != emb.size()) {
 			throw std::runtime_error("embeddings of different lens");
@@ -62,7 +62,12 @@ float hsum_avx(__m256 v) {
 		}
 		return ans / (a.len * len);
 	}
-
+    float embedding::similarity(const embedding& b, bool flag) const {
+	      if (flag){
+		      return similarity_opt(b);
+	      }
+	      return similarity_base(b);
+    }
 	void embedding::add_opt(const embedding& b){
 		if (b.emb.size() != emb.size()) {
 			throw std::runtime_error("embeddings of different lens");

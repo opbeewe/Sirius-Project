@@ -28,5 +28,5 @@ using SearchResult = std::vector<Hit>;
 class Searcher {
 public:
     virtual ~Searcher() = default;
-    virtual SearchResult search(const Query& query, std::size_t k) const = 0;
+    virtual SearchResult search(const Query& query, std::size_t k,bool flag) const = 0;
 };
