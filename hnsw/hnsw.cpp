@@ -58,13 +58,18 @@ void Index::add(const std::string& id, const embedding& embed, bool flag) {
     vectors_.push_back(ans);
     nodes_.emplace_back();
     if (built_) {  // граф уже построен — вставляем вершину сразу
-        insert(index);
+        insert(index,flag);
         ++indexed_;
     }
 }
 
+void Index::setEfSearch(int value) {
+    if (value < 1) throw std::invalid_argument("ef_search must be positive");
+    params_.ef_search = value;
+}
+
 void Index::build() {
-    for (; indexed_ < nodes_.size(); ++indexed_) insert(static_cast<std::uint32_t>(indexed_));
+    for (; indexed_ < nodes_.size(); ++indexed_) insert(static_cast<std::uint32_t>(indexed_),true);
     built_ = true;
 }
 
@@ -247,3 +252,4 @@ std::vector<std::uint32_t> Index::select_neighbours(const std::vector<Candidate>
 }
 
 }  // namespace hnsw
+
