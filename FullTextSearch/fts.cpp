@@ -7,10 +7,9 @@ unordered_map<str, str> lemmas;
 void load() {
     ifstream fin("lemmatization-en.txt");
     str base, form;
-    while (fin >> base >> form) {
+    while (fin >> base >> form)
         if (base != form)
             lemmas[form] = base;
-    }
 }
 
 void print(vec<pll>& a) {
@@ -133,7 +132,7 @@ void FTS::add(const str& w) {
 void FTS::dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx) {
     int len = w.size();
     if (i == len && tree[v].end) {
-        int freq = idx.ind[cur].size();
+        int freq = didx.ind[cur].size();
         if (freq > mx) {
             mx = freq;
             ans = cur;
@@ -158,7 +157,7 @@ void FTS::dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx) 
 }
 
 str FTS::fix(str& w) {
-    if (idx.ind.count(w) || w.size() < 2)
+    if (didx.ind.count(w) || w.size() < 2)
         return w;
     str ans = w, cur = "";
     int mx = -1;
@@ -238,8 +237,11 @@ void FTS::fill(Index& idx, vec<str>& items, unordered_set<str>& vocab) {
 void FTS::build() {
     tree.assign(1, Node());
     unordered_set<str> vocab;
-    vec<str> paras;
+    vec<str> d(n), paras;
+    rng.resize(n);
     for (int i = 0; i < n; i++) {
+        d[i] = titles[i] + " " + sections[i] + " " + docs[i];
+        int st = paras.size();
         stringstream ss(docs[i]);
         str line;
         int id = 0;
@@ -248,6 +250,7 @@ void FTS::build() {
             paras.pb(titles[i] + " " + sections[i] + " " + line);
             pinfo.pb({i, id++});
         }
+        rng[i] = {st, (int)paras.size()};
         titles[i].clear();
         titles[i].shrink_to_fit();
         sections[i].clear();
@@ -262,6 +265,7 @@ void FTS::build() {
     docs.clear();
     docs.shrink_to_fit();
     pinfo.shrink_to_fit();
+    fill(didx, d, vocab);
     fill(idx, paras, vocab);
     for (const auto& w : vocab)
         add(w);
@@ -272,13 +276,23 @@ void FTS::build() {
 
 vec<pll> FTS::search(str& query, int k) {
     vec<str> q = adapt(query, true);
+    vec<float> ds(n, 0.0f);
+    didx.score(q, k1, b, ds);
+    vec<pair<int, float>> dt(n);
+    for (int i = 0; i < n; i++)
+        dt[i] = {i, ds[i]};
+    int td = min(n, max(k * 5, 50));
+    partial_sort(dt.begin(), dt.begin() + td, dt.end(), cmp);
     int m = pinfo.size();
     vec<float> ps(m, 0.0f);
     idx.score(q, k1, b, ps);
-    vec<pair<int, float>> tot(m);
-    for (int i = 0; i < m; i++)
-        tot[i] = {i, ps[i]};
-    k = min(k, m);
+    vec<pair<int, float>> tot;
+    for (int i = 0; i < td; i++) {
+        int id = dt[i].fi;
+        for (int j = rng[id].fi; j < rng[id].se; j++)
+            tot.pb({j, ps[j]});
+    }
+    k = min(k, (int)tot.size());
     partial_sort(tot.begin(), tot.begin() + k, tot.end(), cmp);
     vec<pll> res(k);
     for (int i = 0; i < k; i++)

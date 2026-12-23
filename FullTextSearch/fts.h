@@ -69,10 +69,10 @@ struct Index {
 };
 
 struct FTS {
-    Index idx;
-    vec<pll> pinfo;
+    Index didx, idx;
+    vec<pll> pinfo, rng;
     vec<Node> tree;
-    float k1 = 1.2f, b = 0.75f;
+    float k1 = 1.6f, b = 0.175f;
     void add(const str& w);
     void dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx);
     str fix(str& w);
