@@ -1,5 +1,6 @@
-﻿#include "brute_force/brute_force.h"
+#include "brute_force/brute_force.h"
 #include "hnsw/hnsw.h"
+#include "kmeans/kmeans.h"
 #include "fasttext/FastTextWrapper.h"
 #include "FullTextSearch/fts.h"
 #include "metrics/metrics_common.h"
@@ -95,7 +96,8 @@ public:
             } else if (method == "brute_force") {
                 hits = brute.search_vector(emb, k, true);
             } else if (method == "kmeans") {
-                throw std::runtime_error("kmeans is unavailable: implementation was removed");
+                kmeans.setProbes(positiveInt(request, "nprobe", 8));
+                hits = kmeans.search_vector(emb, k, true);
             }
             else throw std::runtime_error("unknown method: " + method);
         }
@@ -111,6 +113,7 @@ private:
     std::vector<std::string> corpusIds;
     hnsw::Index hnsw;
     brute_force::Index brute;
+    kmeans::Index kmeans;
     FTS fts;
 
     void loadVectors(const fs::path& idPath, const fs::path& dataPath) {
@@ -131,9 +134,11 @@ private:
         for (std::size_t i = 0; i < ids.size(); ++i) {
             hnsw.add(ids[i], vectors[i], true);
             brute.add(ids[i], vectors[i], true);
+            kmeans.add(ids[i], vectors[i], true);
         }
         hnsw.build();
         brute.build();
+        kmeans.build();
         std::cerr << "Vector index size: " << ids.size() << '\n';
     }
 
@@ -144,7 +149,11 @@ private:
             const auto* body = doc.find("text");
             if (!id || !body || !id->is(metrics::json::Value::Type::String) ||
                 !body->is(metrics::json::Value::Type::String)) throw std::runtime_error("invalid corpus document");
+            const auto* title = doc.find("title");
+            const auto* section = doc.find("section");
             corpusIds.push_back(id->string);
+            titles.push_back(title && title->is(metrics::json::Value::Type::String) ? title->string : "");
+            sections.push_back(section && section->is(metrics::json::Value::Type::String) ? section->string : "");
             docs.push_back(body->string);
         });
         n = static_cast<int>(docs.size());
@@ -161,13 +170,14 @@ private:
     SearchResult searchBm25(std::string text, int k) {
         auto terms = fts.adapt(text, true);
         std::vector<float> ts(n), ss(n), ps(fts.pinfo.size());
-        fts.tidx.score(terms, fts.k1, fts.b, ts);
-        fts.sidx.score(terms, fts.k1, fts.b, ss);
-        fts.pidx.score(terms, fts.k1, fts.b, ps);
+        fts.tidx.score(terms, fts.k1, fts.b, ts, fts.title_weight);
+        fts.sidx.score(terms, fts.k1, fts.b, ss, fts.section_weight);
+        fts.idx.score(terms, fts.k1, fts.b, ps, fts.text_weight);
         SearchResult hits;
         for (std::size_t i = 0; i < ps.size(); ++i) {
             int doc = fts.pinfo[i].first;
             float score = ps[i] + ts[doc] + ss[doc];
+            if (fts.intro[doc] && score > eps) score += fts.intro_bonus;
             if (score > 0) hits.push_back({corpusIds[doc], score});
         }
         std::size_t count = std::min(hits.size(), static_cast<std::size_t>(k));

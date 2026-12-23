@@ -667,3 +667,8 @@ Index Index::from_file(const std::string& path) {
 }
 
 }  // namespace kmeans
+
+void kmeans::Index::setProbes(std::size_t probes) {
+    if (probes == 0) throw std::invalid_argument("nprobe must be positive");
+    params_.probes = probes;
+}

@@ -81,6 +81,7 @@ public:
     std::size_t clusters() const noexcept { return centroids_.size(); }
     bool built() const noexcept { return built_; }
     const Params& params() const noexcept { return params_; }
+    void setProbes(std::size_t probes);
 
     const std::vector<std::string>& ids() const noexcept { return ids_; }
     const std::vector<embedding>& centroids() const noexcept { return centroids_; }
