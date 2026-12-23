@@ -2,7 +2,31 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Отладка metrics",
+            "name": "Отладка metrics_vector_search",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/metrics/metrics_vector_app",
+            "args": [
+                "--method",
+                "all"
+            ],
+            "stopAtEntry": false,
+            "cwd": "${workspaceFolder}",
+            "environment": [],
+            "externalConsole": false,
+            "MIMode": "gdb",
+            "miDebuggerPath": "/usr/bin/gdb",
+            "setupCommands": [
+                {
+                    "description": "Включить автоматическое форматирование для gdb",
+                    "text": "-enable-pretty-printing",
+                    "ignoreFailures": true
+                }
+            ],
+            "preLaunchTask": "Сборка metrics_vector_search"
+        },
+        {
+            "name": "Отладка metrics (полнотекстовый поиск)",
             "type": "cppdbg",
             "request": "launch",
             "program": "${workspaceFolder}/metrics/metrics_app.exe",

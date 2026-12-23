@@ -9,6 +9,6 @@ public:
     virtual SearchResult search_vector(const embedding& query, std::size_t k, bool flag) const = 0;
 
     SearchResult search(const Query& query, std::size_t k,bool flag) const final {
-        return search_vector(query.embedding, k, flag);
+        return search_vector(query.vector, k, flag);
     }
 };

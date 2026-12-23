@@ -4,3 +4,5 @@
 # векторы документов (2,5 ГБ) - результат tools/convert.cpp, для git слишком велики
 /metrics/vectors/
 /metrics/documents.jsonl
+/metrics/metrics_vector_app
+/build/

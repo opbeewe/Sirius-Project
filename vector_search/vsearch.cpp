@@ -8,6 +8,7 @@
 #include<set>
 #include <cstdint>
 #include<random>
+#include<stdexcept>
 using namespace std;
 const int sz = 300;
 #define all(a) a.begin(), a.end()

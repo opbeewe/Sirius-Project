@@ -46,6 +46,7 @@ namespace {
 
 // Query из common/types.h (текст и эмбеддинг запроса) и metrics::Query (вопрос из valid.jsonl) называются
 // одинаково, поэтому общий код metrics подключается выборочно, а тип вопроса пишется с уточнением
+using Embedding = std::vector<float>;
 using metrics::Clock;
 using metrics::join;
 using metrics::kTop;
@@ -145,6 +146,9 @@ VectorSet::VectorSet(const std::string& directory) {
                                  std::to_string(ids_.size()) + ")");
     }
     dim_ = static_cast<std::size_t>(bytes / rows);
+    if (dim_ == 0) {
+        throw std::runtime_error("файл векторов пуст: " + path_);
+    }
 }
 
 std::size_t VectorSet::read(float* buffer, std::size_t count) {
@@ -270,20 +274,20 @@ QueryVectors embedQueries(const std::vector<metrics::Query>& queries, const std:
 // Добавляет в индекс все векторы документов из каталога. Нужные идентификаторы (wanted) по пути
 // отмечаются в found - так проще узнать, что все правильные документы есть в наборе.
 void addDocuments(VectorIndex& index, const std::string& directory, const std::unordered_set<std::string>& wanted,
-                  std::unordered_set<std::string>& found) {
+                  std::unordered_set<std::string>& found, std::vector<embedding>& stored) {
     VectorSet documents(directory);
     std::cerr << "Документов: " << documents.size() << ", размерность " << documents.dim() << std::endl;
     std::vector<float> buffer(kChunk * documents.dim());
-    Embedding embedding;
+    stored.reserve(documents.size());
     std::size_t done = 0;
     while (true) {
         const std::size_t count = documents.read(buffer.data(), kChunk);
         for (std::size_t i = 0; i < count; ++i) {
             const std::string& id = documents.ids()[done + i];
             const auto from = static_cast<std::ptrdiff_t>(i * documents.dim());
-            embedding.assign(buffer.begin() + from,
-                             buffer.begin() + from + static_cast<std::ptrdiff_t>(documents.dim()));
-            index.add(id, embedding);
+            stored.emplace_back(Embedding(buffer.begin() + from,
+                                          buffer.begin() + from + static_cast<std::ptrdiff_t>(documents.dim())));
+            index.add(id, stored.back(), true);
             if (wanted.count(id) > 0) {
                 found.insert(id);
             }
@@ -304,9 +308,9 @@ void addDocuments(VectorIndex& index, const std::string& directory, const std::u
 // Создаёт пустой индекс выбранного метода
 std::unique_ptr<VectorIndex> createIndex(const std::string& method, const hnsw::Index::Params& params) {
     if (method == "brute-force") {
-        return std::make_unique<brute_force::Index>(common::Multiply::Simd);
+        return std::make_unique<brute_force::Index>();
     }
-    return std::make_unique<hnsw::Index>(common::Multiply::Simd, params);
+    return std::make_unique<hnsw::Index>(params);
 }
 
 // Доля результатов приближённого поиска, совпадающая с точным
@@ -316,8 +320,9 @@ double agreement(const std::vector<std::vector<std::string>>& approximate,
     std::size_t total = 0;
     for (std::size_t i = 0; i < approximate.size() && i < exact.size(); ++i) {
         const std::unordered_set<std::string> top(exact[i].begin(), exact[i].end());
-        for (const std::string& id : approximate[i]) {
-            ++total;
+        total += top.size();
+        const std::unordered_set<std::string> retrieved(approximate[i].begin(), approximate[i].end());
+        for (const std::string& id : retrieved) {
             if (top.count(id) > 0) {
                 ++same;
             }
@@ -397,7 +402,9 @@ Options parseOptions(int argc, char** argv) {
             if (method != "all" && method != "brute-force" && method != "hnsw") {
                 throw std::runtime_error("неизвестный метод \"" + method + "\", ожидалось brute-force, hnsw или all");
             }
-            if (method != "all") {
+            if (method == "all") {
+                options.methods = {"brute-force", "hnsw"};
+            } else {
                 options.methods = {method};
             }
         } else if (arg == "--limit") {
@@ -516,7 +523,8 @@ int main(int argc, char** argv) {
             std::cerr << "Метод " << method << ": загрузка векторов..." << std::endl;
             Clock::time_point start = Clock::now();
             std::unique_ptr<VectorIndex> index = createIndex(method, options.hnsw);
-            addDocuments(*index, options.docsDirectory, allPositives, present);
+            std::vector<embedding> stored;
+            addDocuments(*index, options.docsDirectory, allPositives, present, stored);
             index->build();
             const double buildSeconds = secondsSince(start);
 
@@ -525,7 +533,7 @@ int main(int argc, char** argv) {
             start = Clock::now();
             for (const std::size_t i : evaluated) {
                 std::vector<std::string> top;
-                for (const Hit& hit : index->search_vector(querySet.vectors[queryVector[i]], kTop)) {
+                for (const Hit& hit : index->search_vector(embedding(querySet.vectors[queryVector[i]]), kTop, true)) {
                     top.push_back(hit.id);
                 }
                 update(totals, top, positives[i]);

@@ -15,7 +15,7 @@ struct Document {
 
 struct Query {
     std::string text;
-    embedding embedding;
+    embedding vector;
 };
 
 struct Hit {

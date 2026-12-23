@@ -50,3 +50,40 @@ run: $(APP)
 
 clean:
 	-$(CLEAN)
+	rm -rf build $(VECTOR_APP)
+
+# Оценка векторного поиска
+VECTOR_APP := metrics/metrics_vector_app
+FASTTEXT_SRC := $(filter-out fasttext/src/main.cc,$(wildcard fasttext/src/*.cc))
+FASTTEXT_HDR := $(wildcard fasttext/src/*.h)
+FASTTEXT_OBJ := $(patsubst fasttext/src/%.cc,build/fasttext/%.o,$(FASTTEXT_SRC))
+FASTTEXT_LIB := build/fasttext/libfasttext.a
+WRAPPER_OBJ := build/fasttext/FastTextWrapper.o
+
+$(VECTOR_APP): metrics/metrics_vector_search.cpp metrics/metrics_common.h \
+               brute_force/brute_force.cpp brute_force/brute_force.h hnsw/hnsw.cpp hnsw/hnsw.h \
+               common/types.h common/vector_index.h fasttext/FastTextWrapper.h $(FASTTEXT_LIB) $(WRAPPER_OBJ)
+	$(CXX) $(CXXFLAGS) -mavx -isystem fasttext -pthread metrics/metrics_vector_search.cpp brute_force/brute_force.cpp \
+	    hnsw/hnsw.cpp vector_search/vsearch.cpp $(WRAPPER_OBJ) -Lbuild/fasttext -lfasttext -o $@
+
+build/fasttext/%.o: fasttext/src/%.cc $(FASTTEXT_HDR)
+	@mkdir -p $(dir $@)
+	$(CXX) -std=c++17 -O2 -pthread -c $< -o $@
+
+$(FASTTEXT_LIB): $(FASTTEXT_OBJ)
+	@mkdir -p $(dir $@)
+	ar rcs $@ $^
+
+$(WRAPPER_OBJ): fasttext/FastTextWrapper.cpp fasttext/FastTextWrapper.h $(FASTTEXT_HDR)
+	@mkdir -p $(dir $@)
+	$(CXX) -std=c++17 -O2 -pthread -c $< -o $@
+
+.PHONY: run-vector run-brute-force test-vector
+run-vector: $(VECTOR_APP)
+	./$(VECTOR_APP) $(ARGS)
+
+run-brute-force: $(VECTOR_APP)
+	./$(VECTOR_APP) $(ARGS) --method brute-force
+
+test-vector: $(VECTOR_APP)
+	python3 metrics/test_vector_search.py
