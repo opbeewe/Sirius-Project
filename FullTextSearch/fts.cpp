@@ -133,7 +133,7 @@ void FTS::add(const str& w) {
 void FTS::dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx) {
     int len = w.size();
     if (i == len && tree[v].end) {
-        int freq = tidx.ind[cur].size() + sidx.ind[cur].size() + pidx.ind[cur].size();
+        int freq = idx.ind[cur].size();
         if (freq > mx) {
             mx = freq;
             ans = cur;
@@ -158,7 +158,7 @@ void FTS::dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx) 
 }
 
 str FTS::fix(str& w) {
-    if (tidx.ind.count(w) || sidx.ind.count(w) || pidx.ind.count(w) || w.size() < 2)
+    if (idx.ind.count(w) || w.size() < 2)
         return w;
     str ans = w, cur = "";
     int mx = -1;
@@ -238,8 +238,6 @@ void FTS::fill(Index& idx, vec<str>& items, unordered_set<str>& vocab) {
 void FTS::build() {
     tree.assign(1, Node());
     unordered_set<str> vocab;
-    fill(tidx, titles, vocab);
-    fill(sidx, sections, vocab);
     vec<str> paras;
     for (int i = 0; i < n; i++) {
         stringstream ss(docs[i]);
@@ -247,16 +245,24 @@ void FTS::build() {
         int id = 0;
         while (getline(ss, line)) {
             if (line.empty()) continue;
-            paras.pb(move(line));
+            paras.pb(titles[i] + " " + sections[i] + " " + line);
             pinfo.pb({i, id++});
         }
+        titles[i].clear();
+        titles[i].shrink_to_fit();
+        sections[i].clear();
+        sections[i].shrink_to_fit();
         docs[i].clear();
         docs[i].shrink_to_fit();
     }
+    titles.clear();
+    titles.shrink_to_fit();
+    sections.clear();
+    sections.shrink_to_fit();
     docs.clear();
     docs.shrink_to_fit();
     pinfo.shrink_to_fit();
-    fill(pidx, paras, vocab);
+    fill(idx, paras, vocab);
     for (const auto& w : vocab)
         add(w);
     tree.shrink_to_fit();
@@ -266,17 +272,12 @@ void FTS::build() {
 
 vec<pll> FTS::search(str& query, int k) {
     vec<str> q = adapt(query, true);
-    vec<float> ts(n, 0.0f), ss(n, 0.0f);
     int m = pinfo.size();
     vec<float> ps(m, 0.0f);
-    tidx.score(q, k1, b, ts);
-    sidx.score(q, k1, b, ss);
-    pidx.score(q, k1, b, ps);
+    idx.score(q, k1, b, ps);
     vec<pair<int, float>> tot(m);
-    for (int i = 0; i < m; i++) {
-        int id = pinfo[i].fi;
-        tot[i] = {i, ps[i] + ts[id] + ss[id]};
-    }
+    for (int i = 0; i < m; i++)
+        tot[i] = {i, ps[i]};
     k = min(k, m);
     partial_sort(tot.begin(), tot.begin() + k, tot.end(), cmp);
     vec<pll> res(k);
