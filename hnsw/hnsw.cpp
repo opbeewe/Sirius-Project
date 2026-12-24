@@ -1,6 +1,9 @@
 #include "hnsw.h"
 #include "../vector_search/vsearch.h"
 #include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
 #include <cmath>
 #include <functional>
 #include <queue>
@@ -58,8 +61,23 @@ void Index::setEfSearch(int value) {
 }
 
 void Index::build() {
-    for (; indexed_ < nodes_.size(); ++indexed_) insert(static_cast<std::uint32_t>(indexed_),true);
+    const char* setting = std::getenv("HNSW_PROGRESS_INTERVAL_SEC");
+    const long interval_seconds = setting ? std::strtol(setting, nullptr, 10) : 0;
+    const auto interval = std::chrono::seconds(interval_seconds > 0 ? interval_seconds : 0);
+    auto next_report = std::chrono::steady_clock::now() + interval;
+    for (; indexed_ < nodes_.size(); ++indexed_) {
+        insert(static_cast<std::uint32_t>(indexed_), true);
+        if (interval_seconds > 0 && (indexed_ & 1023) == 0) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= next_report) {
+                std::cerr << "HNSW progress: " << (indexed_ + 1) << '/' << nodes_.size()
+                          << " (" << 100.0 * (indexed_ + 1) / nodes_.size() << "%)\n";
+                next_report = now + interval;
+            }
+        }
+    }
     built_ = true;
+    if (interval_seconds > 0) std::cerr << "HNSW progress: " << indexed_ << '/' << nodes_.size() << " (100%)\n";
 }
 
 SearchResult Index::search_vector(const embedding& query, std::size_t k, bool flag) const {
@@ -105,7 +123,7 @@ int Index::random_level() {
 
 // Вставляет вершину id в граф: выбирает ей уровень, спускается от точки входа до этого уровня
 // и связывает с ближайшими вершинами на каждом слое.
-void Index::insert(std::uint32_t id,bool flag) {
+void Index::insert(std::uint32_t id, bool flag) {
     const int level = random_level();
     nodes_[id].links.resize(level + 1);
     if (top_level_ < 0) {  // первая вершина — просто точка входа
@@ -133,13 +151,17 @@ void Index::insert(std::uint32_t id,bool flag) {
             std::vector<std::uint32_t>& links = nodes_[neighbour].links[current];
             links.push_back(id);
             if (links.size() <= max_links) continue;
-            // У соседа стало слишком много связей — оставляем ему самые полезные.
+            // При переполнении оставляем самые близкие связи. Это сокращает
+            // обратное обновление до линейного прохода по списку соседей.
             std::vector<Candidate> candidates;
             candidates.reserve(links.size());
             for (std::uint32_t link : links) {
-                candidates.push_back({ vectors_[id]->similarity(*vectors_[entry_point_],flag),link});
+                candidates.push_back({vectors_[neighbour]->similarity(*vectors_[link], flag), link});
             }
-            links = select_neighbours(candidates, max_links,flag);
+            std::nth_element(candidates.begin(), candidates.begin() + max_links,
+                             candidates.end(), std::greater<Candidate>{});
+            links.clear();
+            for (std::size_t i = 0; i < max_links; ++i) links.push_back(candidates[i].id);
         }
         entry = found.front().id;  // на слой ниже заходим с лучшей из найденных здесь
         sim = found.front().sim;
@@ -215,17 +237,15 @@ std::vector<Candidate> Index::search_layer(const embedding &query, uint32_t entr
 // Если выбрано меньше max_count, добираем самыми близкими из пропущенных.
 std::vector<std::uint32_t> Index::select_neighbours(const std::vector<Candidate>& candidates,
                                                     std::size_t max_count, bool flag) const {
-    std::vector<Candidate> sorted = candidates;
-    sort_by_similarity(sorted);
 
     std::vector<std::uint32_t> selected;
     std::vector<std::uint32_t> skipped;
     selected.reserve(max_count);
-    for (const Candidate& candidate : sorted) {
+    for (const Candidate& candidate : candidates) {
         if (selected.size() == max_count) break;
         bool closer_to_selected = false;
         for (std::uint32_t id : selected) {
-            if (vectors_[id]->similarity(*vectors_[candidate.id],flag) > candidate.sim) {
+            if (vectors_[id]->similarity(*vectors_[candidate.id], flag) > candidate.sim) {
                 closer_to_selected = true;
                 break;
             }
