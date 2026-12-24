@@ -55,7 +55,7 @@ struct Node {
 };
 
 struct Posting {
-    int id, off, cnt;
+    int id, off, tcnt, scnt, pcnt;
 };
 
 struct Index {
@@ -65,12 +65,12 @@ struct Index {
     int sz = 0;
     float avg = 0;
     vec<pll> phrase(str& s);
-    void score(vec<str>& q, float k1, float b, vec<float>& res, float wgt = 1.0f);
+    void score(vec<str>& q, float k1, float b, float tw, float sw, float pw, vec<float>& res);
 };
 
 struct FTS {
-    Index tidx, sidx, didx, idx;
-    vec<pll> pinfo, rng;
+    Index idx;
+    vec<pll> pinfo;
     vec<char> intro;
     vec<Node> tree;
     float k1 = 1.6f, b = 0.175f;
@@ -79,7 +79,6 @@ struct FTS {
     void dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx);
     str fix(str& w);
     vec<str> adapt(str& text, bool is_q = false);
-    void fill(Index& idx, vec<str>& items, unordered_set<str>& vocab);
     void build();
     vec<pll> search(str& query, int k);
 };
