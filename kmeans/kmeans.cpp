@@ -358,6 +358,38 @@ Index::Index(std::size_t clusters, std::size_t max_iterations, std::size_t probe
              std::uint32_t seed)
     : Index(Params{clusters, max_iterations, probes, seed}) {}
 
+void Index::initialize(const std::filesystem::path& dir, std::size_t dimension) {
+    if (!dimension || dimension > std::numeric_limits<std::size_t>::max() / sizeof(float))
+        throw std::invalid_argument("KMeans: invalid dimension");
+
+    std::ifstream ids(dir / "ids.txt");
+    std::ifstream data(dir / "documents.f32", std::ios::binary);
+    if (!ids || !data) throw std::runtime_error("KMeans: cannot open vectors in " + dir.string());
+
+    const auto bytes = dimension * sizeof(float);
+    const auto size = std::filesystem::file_size(dir / "documents.f32");
+    if (!size || size % bytes || size / bytes > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("KMeans: invalid documents.f32 size");
+
+    Index next(params_);
+    next.ids_.reserve(size / bytes);
+    next.vectors_.reserve(size / bytes);
+    std::vector<float> row(dimension);
+    std::string id;
+    while (std::getline(ids, id)) {
+        if (!id.empty() && id.back() == '\r') id.pop_back();
+        if (id.empty()) throw std::runtime_error("KMeans: empty document ID");
+        if (!data.read(reinterpret_cast<char*>(row.data()), bytes))
+            throw std::runtime_error("KMeans: missing vectors or wrong dimension");
+        next.add(id, row);
+    }
+    if (ids.bad() || next.size() != size / bytes)
+        throw std::runtime_error("KMeans: ID count does not match vector count");
+
+    next.build();
+    *this = std::move(next);
+}
+
 void Index::invalidate() {
     built_ = false;
     centroids_.clear();

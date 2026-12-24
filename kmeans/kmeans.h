@@ -21,6 +21,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,10 @@ public:
     explicit Index(const Params& params);
     Index(std::size_t clusters, std::size_t max_iterations = 20,
           std::size_t probes = 32, std::uint32_t seed = 456711);
+
+    // Читает ids.txt и documents.f32, обучает индекс и учитывает params().save_path.
+    // Для E5 размерность равна 384, для FastText передайте размерность модели.
+    void initialize(const std::filesystem::path& dir, std::size_t dimension = 384);
 
     // ── VectorIndex / Searcher ──────────────────────────────────────────────
     // flag у add не используется: нормализация копии вектора не зависит от
