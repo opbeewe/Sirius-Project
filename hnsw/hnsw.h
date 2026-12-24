@@ -3,6 +3,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -38,8 +40,14 @@ public:
     Index();
     Index(const Params &params);
 
-    void add(const std::string& id,const embedding& embedding, bool flag);
-    void build();
+    // Папка с ids.txt и documents.f32. Для FastText передайте размерность модели.
+    void initialize(const std::filesystem::path& dir, std::size_t dimension = 384);
+    using VectorIndex::search;
+    SearchResult search(const embedding& query, std::size_t k) const;
+    SearchResult search(const std::vector<float>& query, std::size_t k) const;
+
+    void add(const std::string& id, const embedding& vector, bool flag) override;
+    void build() override;
     void setEfSearch(int value);
     SearchResult search_vector(const embedding& query, std::size_t k, bool flag) const override;
 
@@ -68,7 +76,9 @@ private:
     std::size_t dim_ = 0;
 
     std::vector<std::string> ids_;
-    std::vector<const embedding*> vectors_;    // эмбеддинги подряд: элемент i лежит в [i * dim_, (i + 1) * dim_)
+    // initialize() владеет данными. При ручном add() их хранит вызывающий код.
+    std::shared_ptr<std::vector<embedding>> storage_;
+    std::vector<const embedding*> vectors_;
     std::vector<Node> nodes_;       // граф
     std::size_t indexed_ = 0;       // сколько элементов уже вставлено в граф
     std::uint32_t entry_point_ = 0; // самая верхняя вершина графа, с неё начинается поиск

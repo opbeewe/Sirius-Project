@@ -6,6 +6,8 @@
 #include <iostream>
 #include <cmath>
 #include <functional>
+#include <fstream>
+#include <limits>
 #include <queue>
 #include <stdexcept>
 #include <utility>
@@ -34,6 +36,48 @@ Index::Index(const Params& params)
         throw std::invalid_argument("hnsw::Index: M must be >= 2, ef_construction, ef_search and max_level >= 1");
     }
     level_mult_ = 1.0 / std::log(params_.M);
+}
+
+void Index::initialize(const std::filesystem::path& dir, std::size_t dimension) {
+    if (dimension == 0 || dimension > std::numeric_limits<std::size_t>::max() / sizeof(float))
+        throw std::invalid_argument("HNSW: invalid dimension");
+
+    std::ifstream ids(dir / "ids.txt");
+    std::ifstream data(dir / "documents.f32", std::ios::binary);
+    if (!ids || !data) throw std::runtime_error("HNSW: cannot open vectors in " + dir.string());
+
+    const auto bytes = dimension * sizeof(float);
+    const auto size = std::filesystem::file_size(dir / "documents.f32");
+    if (!size || size % bytes || size / bytes > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("HNSW: invalid documents.f32 size");
+
+    // add() сохраняет указатели. Резервируем память до первой вставки.
+    Index next(params_);
+    next.storage_ = std::make_shared<std::vector<embedding>>();
+    next.storage_->reserve(size / bytes);
+    std::vector<float> row(dimension);
+    std::string id;
+    while (std::getline(ids, id)) {
+        if (!id.empty() && id.back() == '\r') id.pop_back();
+        if (id.empty()) throw std::runtime_error("HNSW: empty document ID");
+        if (!data.read(reinterpret_cast<char*>(row.data()), bytes))
+            throw std::runtime_error("HNSW: missing vectors or wrong dimension");
+        next.storage_->emplace_back(row);
+        next.add(id, next.storage_->back(), true);
+    }
+    if (ids.bad() || next.size() != size / bytes)
+        throw std::runtime_error("HNSW: ID count does not match vector count");
+
+    next.build();
+    *this = std::move(next);
+}
+
+SearchResult Index::search(const embedding& query, std::size_t k) const {
+    return search_vector(query, k, true);
+}
+
+SearchResult Index::search(const std::vector<float>& query, std::size_t k) const {
+    return search(embedding(query), k);
 }
 
 void Index::add(const std::string& id, const embedding& embed, bool flag) {
