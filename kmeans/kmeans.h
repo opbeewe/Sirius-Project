@@ -48,7 +48,7 @@ public:
     Index();
     explicit Index(const Params& params);
     Index(std::size_t clusters, std::size_t max_iterations = 20,
-          std::size_t probes = 8, std::uint32_t seed = 456711);
+          std::size_t probes = 32, std::uint32_t seed = 456711);
 
     // ── VectorIndex / Searcher ──────────────────────────────────────────────
     // flag у add не используется: нормализация копии вектора не зависит от
