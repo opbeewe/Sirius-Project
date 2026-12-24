@@ -3,6 +3,27 @@
 /metrics/metrics_app.exe
 # векторы документов (2,5 ГБ) - результат tools/convert.cpp, для git слишком велики
 /metrics/vectors/
+/e5/model/
+/e5/runtime/
+/e5/icu-dev/
+/e5/documents/
+/e5/queries/
+/e5/validation_cpp/
+/e5/runs/
+/e5/*.log
+/e5/*_metrics.txt
+/e5/*_run.log
+/e5/*_time.log
+/e5/workflow/model/
+/e5/workflow/.venv/
+/e5/workflow/example_cpp
+/e5/workflow/embed_example_cpp
+/e5/workflow/valid_cpp
+/e5/workflow/e5_embedder.o
+/e5/workflow/libe5.a
+/e5/workflow/output_title/
+/e5/workflow/**/__pycache__/
+/e5/workflow/**/*.pyc
 /metrics/documents.jsonl
 /metrics/metrics_vector_app
 /build/

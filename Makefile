@@ -87,3 +87,10 @@ run-brute-force: $(VECTOR_APP)
 
 test-vector: $(VECTOR_APP)
 	python3 metrics/test_vector_search.py
+
+.PHONY: build-e5 run-e5
+build-e5:
+	$(MAKE) -C e5/workflow all
+
+run-e5:
+	$(MAKE) -C e5/workflow run
