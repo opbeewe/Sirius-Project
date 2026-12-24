@@ -36,9 +36,9 @@ inline constexpr const char* kDefaultModelPath = "kmeans_model.bin";
 class Index : public VectorIndex {
 public:
     struct Params {
-        std::size_t clusters = 64;         // сколько центроидов строит k-means
+        std::size_t clusters = 256;         // сколько центроидов строит k-means
         std::size_t max_iterations = 20;   // максимум итераций обучения
-        std::size_t probes = 8;            // сколько ближайших кластеров смотреть при поиске
+        std::size_t probes = 32;            // сколько ближайших кластеров смотреть при поиске
         std::uint32_t seed = 456711;       // зерно инициализации (сборка воспроизводима)
         std::size_t train_limit = 200000;  // размер подвыборки; 0 — учиться на всех
         // build() сохраняет модель по этому пути; пустая строка отключает сохранение.
