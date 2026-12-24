@@ -1,3 +1,4 @@
+#include "../metrics/metrics_common.h"
 #include "fts.h"
 
 int n;
@@ -223,7 +224,6 @@ void FTS::build() {
         vec<str> sw = adapt(sections[i], false);
         titles[i].clear(); titles[i].shrink_to_fit();
         sections[i].clear(); sections[i].shrink_to_fit();
-
         stringstream ss(docs[i]);
         str line;
         int id = 0;
@@ -235,7 +235,6 @@ void FTS::build() {
             int dl = (int)tw.size() + (int)sw.size() + (int)pw.size();
             idx.lens.pb(dl);
             sum += dl;
-
             unordered_map<str, vec<int>> cur;
             unordered_map<str, int> tc, sc, pc;
             int p_off = 0;
@@ -272,24 +271,73 @@ void FTS::build() {
         node.nxt.shrink_to_fit();
 }
 
-vec<pll> FTS::search(str& query, int k) {
+void FTS::initialize(const str& corpus, const str& dictionary) {
+    if (!ids.empty()) throw logic_error("FTS already initialized");
+    ifstream in(dictionary);
+    if (!in) throw runtime_error("Cannot open " + dictionary);
+    lemmas.clear();
+    str base, form;
+    while (in >> base >> form) {
+        if (base.compare(0, 3, "\xEF\xBB\xBF") == 0) base.erase(0, 3);
+        lemmas[form] = base;
+    }
+    if (lemmas.empty()) throw runtime_error("Empty lemma dictionary");
+
+    titles.clear();
+    sections.clear();
+    docs.clear();
+    vec<str> keys;
+    using Value = metrics::json::Value;
+    metrics::readJsonl(corpus, [&](const Value& doc) {
+        const auto* id = doc.find("_id");
+        if (!id) id = doc.find("id");
+        const auto* text = doc.find("text");
+        if (!id || !id->is(Value::Type::String) || !text || !text->is(Value::Type::String))
+            throw runtime_error("Expected id and text in corpus");
+        keys.pb(id->string);
+        titles.pb(doc.find("title") ? doc.find("title")->string : "");
+        sections.pb(doc.find("section") ? doc.find("section")->string : "");
+        docs.pb(text->string);
+    });
+    n = keys.size();
+    if (!n) throw runtime_error("Empty corpus");
+    build();
+    ids.swap(keys);
+}
+
+vec<pair<int, float>> FTS::rank(str query, int k) {
+    if (k <= 0) return {};
     vec<str> q = adapt(query, true);
     int m = pinfo.size();
     vec<float> ps(m, 0.0f);
     idx.score(q, k1, b, title_weight, section_weight, text_weight, ps);
-    vec<pair<int, float>> tot(m);
+    vec<pair<int, float>> tot;
     for (int i = 0; i < m; i++) {
         float sc = ps[i];
-        if (intro[pinfo[i].fi] && sc > eps)
-            sc += intro_bonus;
-        tot[i] = {i, sc};
+        if (sc <= eps) continue;
+        int doc = pinfo[i].first;
+        if (intro[doc]) sc += intro_bonus;
+        // Paragraphs of a document are consecutive. Keep its best match.
+        if (!tot.empty() && pinfo[tot.back().first].first == doc) {
+            if (sc > tot.back().second) tot.back() = {i, sc};
+        } else {
+            tot.emplace_back(i, sc);
+        }
     }
-    k = min(k, m);
+    k = min(k, (int)tot.size());
     partial_sort(tot.begin(), tot.begin() + k, tot.end(), cmp);
-    vec<pll> res(k);
-    for (int i = 0; i < k; i++)
-        res[i] = pinfo[tot[i].fi];
-    return res;
+    tot.resize(k);
+    return tot;
+}
+
+SearchResult FTS::search(str query, int k) {
+    if (ids.empty()) throw logic_error("Call FTS::initialize first");
+    SearchResult hits;
+    for (auto [pid, score] : rank(query, k)) {
+        int doc = pinfo[pid].first;
+        hits.push_back({ids[doc], score});
+    }
+    return hits;
 }
 
 void run() {
@@ -310,6 +358,7 @@ void run() {
     getline(cin, q);
     int k;
     cin >> k;
-    vec<pll> res = fts.search(q, k);
+    vec<pll> res;
+    for (auto hit : fts.rank(q, k)) res.pb(fts.pinfo[hit.first]);
     print(res);
 }

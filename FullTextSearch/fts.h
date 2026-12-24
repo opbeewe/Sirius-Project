@@ -1,4 +1,5 @@
 #pragma once
+#include "../common/types.h"
 
 #include <iostream>
 #include <iomanip>
@@ -80,7 +81,10 @@ struct FTS {
     str fix(str& w);
     vec<str> adapt(str& text, bool is_q = false);
     void build();
-    vec<pll> search(str& query, int k);
+    vec<str> ids;
+    void initialize(const str& corpus, const str& dictionary = "FullTextSearch/lemmatization-en.txt");
+    SearchResult search(str query, int k);
+    vec<pair<int, float>> rank(str query, int k);
 };
 
 void run();
