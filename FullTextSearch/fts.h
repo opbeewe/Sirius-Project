@@ -21,6 +21,7 @@
 #include <sstream>
 #include <unordered_map>
 #include <fstream>
+#include <cstdint>
 
 using namespace std;
 
@@ -51,6 +52,7 @@ void print(vec<pll>& a);
 bool cmp(pair<int, float>& a, pair<int, float>& b);
 
 struct Node {
+    str s;
     vec<pair<char, int>> nxt;
     bool end = false;
 };
@@ -61,10 +63,12 @@ struct Posting {
 
 struct Index {
     unordered_map<str, vec<Posting>> ind;
-    vec<int> pos;
+    vec<uint8_t> pos;
     vec<int> lens;
     int sz = 0;
     float avg = 0;
+    void put_vint(int x);
+    int get_vint(int& ptr);
     vec<pll> phrase(str& s);
     void score(vec<str>& q, float k1, float b, float tw, float sw, float pw, vec<float>& res);
 };
@@ -77,7 +81,8 @@ struct FTS {
     float k1 = 1.6f, b = 0.175f;
     float title_weight = 5.5f, section_weight = 1.0f, text_weight = 1.0f, intro_bonus = 8.5f;
     void add(const str& w);
-    void dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx);
+    void compress();
+    void dfs(int v, int pos, int i, int err, const str& w, str& cur, str& ans, int& mx);
     str fix(str& w);
     vec<str> adapt(str& text, bool is_q = false);
     void build();

@@ -26,6 +26,27 @@ bool cmp(pair<int, float>& a, pair<int, float>& b) {
     return a.fi < b.fi;
 }
 
+void Index::put_vint(int x) {
+    uint32_t u = x;
+    while (u >= 128) {
+        pos.pb((u & 127) | 128);
+        u >>= 7;
+    }
+    pos.pb(u);
+}
+
+int Index::get_vint(int& ptr) {
+    uint32_t res = 0;
+    int sh = 0;
+    while (true) {
+        uint8_t b = pos[ptr++];
+        res |= (uint32_t)(b & 127) << sh;
+        if (!(b & 128)) break;
+        sh += 7;
+    }
+    return res;
+}
+
 vec<pll> Index::phrase(str& s) {
     vec<str> words;
     stringstream ss(s);
@@ -65,14 +86,24 @@ vec<pll> Index::phrase(str& s) {
         }
         if (!ok)
             continue;
-        int cnt = 0, tot0 = p.tcnt + p.scnt + p.pcnt;
-        for (int i = p.off; i < p.off + tot0; i++) {
-            int st = pos[i];
+        int m = ids.size();
+        vec<int> ptrs(m), cur_p(m, 0), rem(m);
+        for (int k = 0; k < m; k++) {
+            auto& post = ind[words[k + 1]][ids[k]];
+            ptrs[k] = post.off;
+            rem[k] = post.tcnt + post.scnt + post.pcnt;
+        }
+        int cnt = 0, tot0 = p.tcnt + p.scnt + p.pcnt, ptr0 = p.off, st = 0;
+        for (int i = 0; i < tot0; i++) {
+            st += get_vint(ptr0);
             bool match = true;
-            for (int k = 0; k < (int)ids.size(); k++) {
-                auto& post = ind[words[k + 1]][ids[k]];
-                int totk = post.tcnt + post.scnt + post.pcnt;
-                if (!binary_search(pos.begin() + post.off, pos.begin() + post.off + totk, st + k + 1)) {
+            for (int k = 0; k < m; k++) {
+                int target = st + k + 1;
+                while (rem[k] > 0 && cur_p[k] < target) {
+                    cur_p[k] += get_vint(ptrs[k]);
+                    rem[k]--;
+                }
+                if (cur_p[k] != target) {
                     match = false;
                     break;
                 }
@@ -126,35 +157,80 @@ void FTS::add(const str& w) {
             to = tree.size();
             tree[v].nxt.pb({c, to});
             tree.pb(Node());
+            tree[to].s = str(1, c);
         }
         v = to;
     }
     tree[v].end = true;
 }
 
-void FTS::dfs(int v, int i, int err, const str& w, str& cur, str& ans, int& mx) {
-    int len = w.size();
-    if (i == len && tree[v].end) {
-        int freq = idx.ind[cur].size();
-        if (freq > mx) {
-            mx = freq;
-            ans = cur;
+void FTS::compress() {
+    vec<Node> nt(1);
+    vec<int> st = {0}, mp(tree.size(), -1);
+    mp[0] = 0;
+    while (!st.empty()) {
+        int v = st.back(); st.pop_back();
+        int nv = mp[v];
+        for (auto& p : tree[v].nxt) {
+            int u = p.se;
+            str edge = tree[u].s;
+            while (!tree[u].end && tree[u].nxt.size() == 1) {
+                u = tree[u].nxt[0].se;
+                edge += tree[u].s;
+            }
+            int nu = nt.size();
+            nt.pb(Node());
+            nt[nu].s = move(edge);
+            nt[nu].end = tree[u].end;
+            nt[nv].nxt.pb({p.fi, nu});
+            mp[u] = nu;
+            st.pb(u);
+        }
+        nt[nv].nxt.shrink_to_fit();
+    }
+    tree = move(nt);
+}
+
+void FTS::dfs(int v, int pos, int i, int err, const str& w, str& cur, str& ans, int& mx) {
+    int len = w.size(), slen = tree[v].s.size();
+    if (pos == slen) {
+        if (i == len && tree[v].end) {
+            int freq = idx.ind[cur].size();
+            if (freq > mx) {
+                mx = freq;
+                ans = cur;
+            }
+        }
+        if (i < len && err == 0)
+            dfs(v, pos, i + 1, 1, w, cur, ans, mx);
+        for (auto& p : tree[v].nxt) {
+            int u = p.se;
+            char ch = tree[u].s[0];
+            cur.pb(ch);
+            if (i < len) {
+                if (ch == w[i])
+                    dfs(u, 1, i + 1, err, w, cur, ans, mx);
+                else if (err == 0)
+                    dfs(u, 1, i + 1, 1, w, cur, ans, mx);
+            }
+            if (err == 0)
+                dfs(u, 1, i, 1, w, cur, ans, mx);
+            cur.pop_back();
         }
     }
-    if (i < len && err == 0)
-        dfs(v, i + 1, 1, w, cur, ans, mx);
-    for (auto& p : tree[v].nxt) {
-        char ch = p.fi;
-        int u = p.se;
+    else {
+        if (i < len && err == 0)
+            dfs(v, pos, i + 1, 1, w, cur, ans, mx);
+        char ch = tree[v].s[pos];
         cur.pb(ch);
         if (i < len) {
             if (ch == w[i])
-                dfs(u, i + 1, err, w, cur, ans, mx);
+                dfs(v, pos + 1, i + 1, err, w, cur, ans, mx);
             else if (err == 0)
-                dfs(u, i + 1, 1, w, cur, ans, mx);
+                dfs(v, pos + 1, i + 1, 1, w, cur, ans, mx);
         }
         if (err == 0)
-            dfs(u, i, 1, w, cur, ans, mx);
+            dfs(v, pos + 1, i, 1, w, cur, ans, mx);
         cur.pop_back();
     }
 }
@@ -163,7 +239,7 @@ str FTS::fix(str& w) {
         return w;
     str ans = w, cur = "";
     int mx = -1;
-    dfs(0, 0, 0, w, cur, ans, mx);
+    dfs(0, 0, 0, 0, w, cur, ans, mx);
     return ans;
 }
 
@@ -243,10 +319,12 @@ void FTS::build() {
             for (const auto& w : sw) { cur[w].pb(p_off++); sc[w]++; }
             p_off++;
             for (const auto& w : pw) { cur[w].pb(p_off++); pc[w]++; }
-
             for (auto& kv : cur) {
-                int off = idx.pos.size();
-                idx.pos.insert(idx.pos.end(), all(kv.se));
+                int off = idx.pos.size(), prev = 0;
+                for (int p_val : kv.se) {
+                    idx.put_vint(p_val - prev);
+                    prev = p_val;
+                }
                 idx.ind[kv.fi].pb({pid, off, tc[kv.fi], sc[kv.fi], pc[kv.fi]});
                 vocab.ins(kv.fi);
             }
@@ -263,12 +341,9 @@ void FTS::build() {
         p.se.shrink_to_fit();
     idx.sz = pinfo.size();
     idx.avg = (idx.sz > 0 && sum > 0) ? (float)(sum / idx.sz) : 1.0f;
-
     for (const auto& w : vocab)
         add(w);
-    tree.shrink_to_fit();
-    for (auto& node : tree)
-        node.nxt.shrink_to_fit();
+    compress();
 }
 
 void FTS::initialize(const str& corpus, const str& dictionary) {
@@ -282,7 +357,6 @@ void FTS::initialize(const str& corpus, const str& dictionary) {
         lemmas[form] = base;
     }
     if (lemmas.empty()) throw runtime_error("Empty lemma dictionary");
-
     titles.clear();
     sections.clear();
     docs.clear();
@@ -314,15 +388,15 @@ vec<pair<int, float>> FTS::rank(str query, int k) {
     vec<pair<int, float>> tot;
     for (int i = 0; i < m; i++) {
         float sc = ps[i];
-        if (sc <= eps) continue;
+        if (sc <= eps) 
+            continue;
         int doc = pinfo[i].first;
         if (intro[doc]) sc += intro_bonus;
-        // Paragraphs of a document are consecutive. Keep its best match.
-        if (!tot.empty() && pinfo[tot.back().first].first == doc) {
-            if (sc > tot.back().second) tot.back() = {i, sc};
-        } else {
+        if (!tot.empty() && pinfo[tot.back().first].first == doc)
+            if (sc > tot.back().second) 
+                tot.back() = {i, sc};
+        else
             tot.emplace_back(i, sc);
-        }
     }
     k = min(k, (int)tot.size());
     partial_sort(tot.begin(), tot.begin() + k, tot.end(), cmp);
