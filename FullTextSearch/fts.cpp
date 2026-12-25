@@ -392,9 +392,10 @@ vec<pair<int, float>> FTS::rank(str query, int k) {
             continue;
         int doc = pinfo[i].first;
         if (intro[doc]) sc += intro_bonus;
-        if (!tot.empty() && pinfo[tot.back().first].first == doc)
-            if (sc > tot.back().second) 
+        if (!tot.empty() && pinfo[tot.back().first].first == doc) {
+            if (sc > tot.back().second)
                 tot.back() = {i, sc};
+        } 
         else
             tot.emplace_back(i, sc);
     }
