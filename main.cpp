@@ -4,6 +4,7 @@
 #include "e5/workflow/e5_embedder.h"
 #include "fasttext/FastTextWrapper.h"
 #include "FullTextSearch/fts.h"
+#include "hybrid/hybrid.h"
 #include "metrics/metrics_common.h"
 #include <algorithm>
 #include <chrono>
@@ -138,10 +139,8 @@ static SearchResult bm25(const fs::path& root, string text, int k) {
     return hits;
 }
 
-static SearchResult search(const Json& req, const string& method, const fs::path& root, const string& model) {
-    auto text = requiredString(req, "query");
-    int k = positiveInt(req, "k");
-    if (method == "bm25") return bm25(root, text, k);
+static SearchResult vectorSearch(const Json& req, const string& method, const fs::path& root,
+                                 const string& model, const string& text, int k) {
     if (method != "hnsw" && method != "kmeans" && method != "brute_force")
         throw runtime_error("Unknown method: " + method);
 
@@ -164,6 +163,21 @@ static SearchResult search(const Json& req, const string& method, const fs::path
     static brute_force::Index brute;
     if (!brute.size()) initialize(brute, dir, query.emb.size());
     return brute.search_vector(query, k, true);
+}
+
+static SearchResult search(const Json& req, const string& method, const fs::path& root, const string& model) {
+    auto text = requiredString(req, "query");
+    int k = positiveInt(req, "k");
+    if (method == "bm25") return bm25(root, text, k);
+    if (method == "hybrid") {
+        auto vectorMethod = requiredString(req, "vector_method");
+        if (vectorMethod != "hnsw" && vectorMethod != "kmeans" && vectorMethod != "brute_force")
+            throw runtime_error("Unknown vector method: " + vectorMethod);
+        auto lexical = bm25(root, text, 100);
+        auto semantic = vectorSearch(req, vectorMethod, root, model, text, 100);
+        return hybrid::search(lexical, semantic, k, 40, 1.0f, 1.0f);
+    }
+    return vectorSearch(req, method, root, model, text, k);
 }
 
 static string handle(const string& line, const fs::path& root, const string& model) {
